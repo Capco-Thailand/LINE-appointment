@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#26](https://github.com/Capco-Thailand/LINE-appointment/issues/26)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — A stale or partial reset can misrepresent who still needs to pay.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -56,7 +56,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 Open question: Confirm Q-12 for notices when a user was already unpaid. Review the proposed preview contract P-06. Integrate this before enabling payment-affecting published mutations.
 
@@ -66,7 +66,7 @@ Additional verification. Exercise both price/payment interleavings and a null-to
 
 ## UX handoff references
 
-Order reset warning, price change impact preview, conflict and return notice. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#payment) · [Prototype 2](../../design/page/organizer.html#price-impact). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Order reset warning, price change impact preview, conflict and return notice. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#payment) · [Prototype 2](../../design/page/organizer.html#price-impact). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

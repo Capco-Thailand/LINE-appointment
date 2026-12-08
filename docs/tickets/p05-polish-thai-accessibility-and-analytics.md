@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#32](https://github.com/Capco-Thailand/LINE-appointment/issues/32)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** Medium — Inaccessible states or analytics payloads containing private data can harm users.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -49,13 +49,13 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 Confirm the privacy review in D03 before enabling production analytics that require a provider or additional approval.
 
 ## UX handoff references
 
-Core mobile flows, Thai error and empty states, focus and status announcements. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/index.html). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Core mobile flows, Thai error and empty states, focus and status announcements. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/index.html). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

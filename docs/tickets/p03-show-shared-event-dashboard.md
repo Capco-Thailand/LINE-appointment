@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#30](https://github.com/Capco-Thailand/LINE-appointment/issues/30)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — An authorization or aggregation error can expose private notes or misstate attendance and payment.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -52,7 +52,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 An approved implementation plan is required before development under the POD 4 workflow. [Plan approval](../../foundation/docs/TICKETING.md#plan-approval-for-high-risk-and-critical-bugs)
 
@@ -60,7 +60,7 @@ Additional verification. Verify pagination changes the displayed participant row
 
 ## UX handoff references
 
-Participants, food, payments, unknown-price, zero-GOING and disabled-section states. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/dashboard.html#summaries). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Participants, food, payments, unknown-price, zero-GOING and disabled-section states. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/dashboard.html#summaries). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 
