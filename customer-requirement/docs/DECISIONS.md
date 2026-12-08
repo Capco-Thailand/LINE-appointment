@@ -1,0 +1,45 @@
+# Decisions and open questions
+
+Source: PRD v1.1. Approved product decisions are not to be overwritten by agent preference. Proposed technical defaults can be reviewed at the relevant phase; unresolved product behavior needs owner confirmation before implementation. No actual approval beyond PRD/Option B is asserted.
+
+## Selected / baseline
+| ID | Decision | Basis |
+|---|---|---|
+| D-01 | Cloudflare Native Option B: React/Vite, Hono, Workers Static Assets, D1, Drizzle, Wrangler | Explicit user choice / PRD §17 |
+| D-02 | Every authenticated user can create; event-level owner/participant | PRD §4.3,8.3 |
+| D-03 | LINE authentication, shared link/dashboard, one response/account/event | PRD §§4,8,12 |
+| D-04 | Self-reported paid/unpaid, no gateway, slips or organizer confirmation; reset rules | PRD §9 |
+| D-05 | Exact satang physical representation, null != zero; atomic D1 writes | PRD §14.7,17.6 |
+| D-06 | One full-stack Worker per environment, isolated dev/staging/prod, no extra infra in MVP | PRD §17.3–4 |
+| D-07 | MVP scope and post-MVP exclusions | PRD §5,24 |
+
+## Proposed implementation defaults — verify before related task
+| ID | Proposal | Approval / validation needed |
+|---|---|---|
+| P-01 | npm, strict TS, React Router, Zod, Vitest, Playwright; folder layout and scripts | Phase 0 compatibility and dependency review |
+| P-02 | D1 CHECK guard table, event revision, payment revision, set-based price update | Local + remote D1 POC; fail closed if not atomic |
+| P-03 | Hashed opaque session + CSRF, 7-day expiry; technical session table | Auth UX/security review |
+| P-04 | Persistent event_access grant after authenticated token resolution; explicit POST to mutate access | Confirm access duration, terminal link behavior, link forwarding, draft cancellation |
+| P-05 | Decimal baht strings in API, UTC ISO date transport, integer satang storage | API contract review; Thai date display choice |
+| P-06 | Nonmutating preview endpoints and revision-bound confirmation | API/UI review; stale conflict tests |
+| P-07 | Stable resource names, develop/main, Workers Paid prod, APAC hint, workers.dev or custom domain | Actual cloud resources, budget, data location and release approval |
+| P-08 | Proposed UI routes, basic green accent and mobile layout | Product/design review |
+| P-09 | Reject lowering maxParticipants below current GOING sum; no auto-removal | Product owner review |
+
+## Open product / implementation questions
+| ID | Question | Safe interim handling |
+|---|---|---|
+| Q-01 | Draft date: PRD §8.3 requires date/time, duplicate has none and §14 requires before publish. Can incomplete drafts save? | Propose title required and date/restaurant required at publish; confirm before O01. |
+| Q-02 | When GOING becomes MAYBE/NOT_GOING, retain inactive orders or clear them? PRD only says exclude and reset. | Propose clear own active orders with warning; confirm before R01; do not silently delete. |
+| Q-03 | Existing inactive menu quantity: can user reduce/remove but not increase? | Preserve stored order; propose reduce/remove allowed, increase forbidden; confirm before R02. |
+| Q-04 | If organizer disables/re-enables food or payment after responses, how to handle preserved orders, totals and reset? | Preserve data, hide disabled sections; define exact transition rules before enabling config mutation on published event. |
+| Q-05 | Which general fields are editable CLOSED? Does expired deadline edit reopen implicitly? | Propose title/description/date/time/location/restaurant contact/deadline only, no menu/price or settings affecting responses; explicit reopen required. Confirm before O05. |
+| Q-06 | Numeric/text limits, max event size, page sizes, load profile and rate limits? | Bound safely; derive from POC/usage and confirm no hidden product restriction before release. |
+| Q-07 | What counts as payment-eligible GOING response, behavior for no food orders and payment flag changes? | Propose only existing GOING response with enabled tracking; no orders total 0; confirm before P02. |
+| Q-08 | Repeat link access and canceled published event access for newly forwarded link? | Preserve prior grants; propose valid published token still displays read-only cancellation. Confirm before A03. |
+| Q-09 | Privacy notice, retention/deletion, data location and operational owner? | No public release until approved. |
+| Q-10 | RPO/RTO, alert thresholds, backup/export and maintenance mechanism? | Define and rehearse before release; no guarantee in docs. |
+| Q-11 | Deployment credentials, LINE channels, domains, exact plan and budget? | Local only until owner provides access/approval. |
+| Q-12 | If price changes while user already unpaid, whether to show reset notice on next visit? | Track revision regardless; propose notice for actually reset paid responses only. |
+
+Record decisions as append-only dated entries with rationale, evidence, owner approval and affected files; update PRD only on explicit approval of product requirement change. Technical docs are not evidence of POC success.

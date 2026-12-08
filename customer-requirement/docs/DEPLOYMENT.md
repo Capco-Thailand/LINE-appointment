@@ -1,0 +1,82 @@
+# Deployment and operations runbook
+
+Source PRD §17. Cloudflare Native selected; commands/templates are proposals to validate against installed versions/config, not instructions to execute remotely without approval. No resources exist as far as this kit can verify.
+
+## Environment matrix
+| Item | Local | Staging | Production |
+|---|---|---|---|
+| Worker | local Vite/Wrangler | gathering-staging | gathering-prod |
+| D1 | local emulator | gathering-db-staging | gathering-db-prod |
+| LINE | mock / test channel via HTTPS tunnel | test channel/LIFF | production channel/LIFF |
+| Git | feature/* | develop | main |
+| URL | localhost | stable staging workers.dev/custom | stable prod workers.dev/custom |
+| Data | synthetic | synthetic | real |
+
+One full-stack Worker per environment; same-origin API and assets. Explicit environment-specific DB bindings/IDs and secrets; preview must not have production access. D1 location hint apac, not a data residency guarantee. Read replication off in MVP. Custom domain optional, HTTPS mandatory for LIFF. DNS/actual URLs pending.
+
+## Configuration blueprint
+`wrangler.jsonc` (illustrative; adapt to chosen Vite plugin output and validate generated config):
+```jsonc
+{
+  "name": "gathering-local",
+  "main": "src/server/index.ts",
+  "compatibility_date": "<verified-at-bootstrap>",
+  "assets": {
+    "directory": "<actual-client-build-dir>",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "env": {
+    "staging": {"name":"gathering-staging", "d1_databases":[{"binding":"DB","database_name":"gathering-db-staging","database_id":"<staging-id>","migrations_dir":"migrations"}]},
+    "production": {"name":"gathering-prod", "d1_databases":[{"binding":"DB","database_name":"gathering-db-prod","database_id":"<production-id>","migrations_dir":"migrations"}]}
+  }
+}
+```
+Local D1 binding must also be explicitly configured with a safe local ID and local persistence; ensure no accidental remote flag. Verify inherited/non-inherited env keys and actual Vite plugin deployment output; add public vars and enable observability per env. API must not SPA-fallback, including unknown `/api` routes.
+
+| Config | Classification |
+|---|---|
+| VITE_LIFF_ID | public client build-time, separate env |
+| LINE_CHANNEL_ID | server config, env-specific |
+| APP_ORIGIN / LIFF_BASE_URL | public origin/base settings, strict allowlist |
+| DB | runtime binding, not connection string |
+| CLOUDFLARE_API_TOKEN / ACCOUNT_ID | CI-only least privilege credentials; account ID not a secret but keep config scoped |
+| LINE_CHANNEL_SECRET | secret only if chosen auth flow requires it; ID-token verification may not need it |
+| Session/CSRF | opaque hashed tokens; no signing key required for proposed store; if alternative chosen store signing secret in Worker secret |
+
+Use `.dev.vars.example` with placeholders, `.dev.vars` ignored. Real credentials only via approved secret stores. No production data in preview.
+
+## Local workflow (after scaffold)
+Install pinned Node/npm and dependencies; `npm ci`, `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run test:integration`, `npm run build`, `npm run test:e2e`. Generate migrations using pinned Drizzle Kit (script `npm run db:generate` proposed), review SQL, `npx wrangler d1 migrations apply DB --local` after confirming binding. Run synthetic seed script locally. Never use --remote for local checks.
+
+## CI and promotion
+PR: npm ci, lint, typecheck, unit + D1 integration tests, build, targeted e2e. Feature previews use disposable test bindings or disabled data access. develop: approved staging migration then Workers Builds deployment, smoke/UAT. main: reviewed release, explicit human approval, verify target account/DB IDs, recoverable bookmark, compatible migration, deploy immutable build, smoke/monitor. Configure Workers Builds so production auto-deploy cannot race migration or bypass approval; use controlled release command if necessary. No migration from preview or app request.
+
+Example commands (NOT executed; require approval and verified IDs):
+```sh
+npx wrangler d1 migrations apply gathering-db-staging --remote --env staging
+npx wrangler deploy --env staging
+npx wrangler d1 migrations apply gathering-db-prod --remote --env production
+npx wrangler deploy --env production
+```
+Use the configured Vite/Wrangler build path, not unverified command assumptions. Drizzle generates SQL, Wrangler applies; use expand/contract for compatibility. Validate staging DB migration against previous version. Restrict production secrets to protected release context; check GitHub plan permissions.
+
+## Provisioning checklist (approved owner only)
+- [ ] GitHub private repository, review policy, access owner.
+- [ ] Cloudflare account, separate Workers/D1 IDs, apac hint, approved plan and budget.
+- [ ] LINE Developers test/prod Login channels, LIFF IDs, scopes and stable HTTPS endpoints; verify callback/LIFF sharing on real devices.
+- [ ] Set env-specific secrets, vars and CI credentials; check production isolation.
+- [ ] Migrations and fixtures in staging; execute POC and all release gates.
+- [ ] Privacy notice, retention/delete, data location, RPO/RTO and incident owner approved.
+
+## Monitoring / cost
+Workers Observability: errors, latency, CPU, D1 rows read/written/storage, quota; avoid request bodies, token paths, PII. Alert thresholds and recipients to approve. PRD baseline free dev, Workers Paid $5/month production estimate (about ฿170 at assumed 34 THB/USD), D1 within included quota; no guarantee, exclude overage/tax/domain/LINE costs. Check current pricing and D1 limits before rollout. Track high fan-out price update capacity and index efficiency. No R2/KV/Queues/DO/cron in MVP.
+
+## Recovery
+Before risky migration record D1 recovery bookmark and compatible Worker version. If incident: stop writes through approved maintenance control, assess scope, rollback Worker only if schema remains compatible; D1 restore is separate and may lose writes after recovery point. Obtain approval, restore using verified Cloudflare procedure, validate counts/FK/unique constraints/amounts/status, smoke test auth/create/RSVP/dashboard, resume traffic and communicate impact. Rehearse on staging, not production. Time Travel retention and RPO/RTO must be confirmed for plan; PRD mentions 7-day Free/30-day Paid as its estimate. Decide encrypted export need and retention. Record incident timeline without PII.
+
+## Smoke checks
+HTTPS and deep link, API 404 JSON, real LINE login, authenticated create and publish, two synthetic participants, RSVP/food/payment reset, dashboard freshness, permissions, logs, DB target. Production smoke uses approved test event/account only. If any gate fails, pause rollout, record evidence, rollback/recover as appropriate.
+
+References: https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/ ; https://developers.cloudflare.com/workers/ci-cd/builds/ ; https://developers.cloudflare.com/d1/reference/migrations/ ; https://developers.cloudflare.com/d1/reference/time-travel/ ; https://developers.cloudflare.com/workers/platform/pricing/ ; https://developers.cloudflare.com/d1/platform/limits/
