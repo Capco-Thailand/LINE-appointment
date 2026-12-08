@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#23](https://github.com/Capco-Thailand/LINE-appointment/issues/23)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — A wrong transition can reopen closed responses or mutate terminal events.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -50,7 +50,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 Open question: Confirm the CLOSED edit allowlist and what qualifies as reopening under Q-05 before enabling those edits.
 
@@ -60,7 +60,7 @@ Additional verification. Exercise a concurrent organizer close and participant r
 
 ## UX handoff references
 
-Manage screen, CLOSED edit controls, reopen conditions and cancel confirmation. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#manage). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Manage screen, CLOSED edit controls, reopen conditions and cancel confirmation. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#manage). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

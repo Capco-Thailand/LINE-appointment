@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#28](https://github.com/Capco-Thailand/LINE-appointment/issues/28)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — Publishing mistakes can expose a draft or issue invalid invitation links.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 AC-006 requires the RSVP path in R01 and real device verification in D02. O04 checks the distinct published link when a duplicate is published.
 
@@ -59,7 +59,7 @@ Additional verification. Simulate concurrent publish attempts for one draft and 
 
 ## UX handoff references
 
-Preview, publication errors, publication success and share actions. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#preview) · [Prototype 2](../../design/page/organizer.html#share). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Preview, publication errors, publication success and share actions. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#preview) · [Prototype 2](../../design/page/organizer.html#share). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

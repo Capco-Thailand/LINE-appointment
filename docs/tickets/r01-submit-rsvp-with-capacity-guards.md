@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#24](https://github.com/Capco-Thailand/LINE-appointment/issues/24)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — Concurrency or access failures can overbook events or lose a participant response.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -54,7 +54,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 Open question: Confirm Q-02 before clearing orders when leaving GOING. P01 owns the atomic payment reset before exposing affected writes with tracking enabled.
 
@@ -64,7 +64,7 @@ Additional verification. Change the same user’s headcount at capacity and veri
 
 ## UX handoff references
 
-Event detail, RSVP, headcount, closed state and capacity feedback. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#response-form). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Event detail, RSVP, headcount, closed state and capacity feedback. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#response-form). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

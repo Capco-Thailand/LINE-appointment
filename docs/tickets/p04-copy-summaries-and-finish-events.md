@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#31](https://github.com/Capco-Thailand/LINE-appointment/issues/31)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** Medium — Snapshot or privacy mistakes can put restricted data in copied text or allow edits to terminal records.
 
-**State:** UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -50,11 +50,11 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
+The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
 ## UX handoff references
 
-Copy actions, completion warning, cancelled view and history. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/dashboard.html#copy-preview) · [Prototype 2](../../design/page/organizer.html#manage) · [Prototype 3](../../design/page/home.html#past). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Copy actions, completion warning, cancelled view and history. Handoff merged in PR #16. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/dashboard.html#copy-preview) · [Prototype 2](../../design/page/organizer.html#manage) · [Prototype 3](../../design/page/home.html#past). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 
