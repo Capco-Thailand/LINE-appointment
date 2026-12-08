@@ -12,7 +12,7 @@
 
 **Risk:** High — Incorrect bindings or secrets could expose or modify production data.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 Open question: Obtain Q-11 approval for staging credentials, channels, domains, plan and budget. The locally testable work can continue while access is pending.
 

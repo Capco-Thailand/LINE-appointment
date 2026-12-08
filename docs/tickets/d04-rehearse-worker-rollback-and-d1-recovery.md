@@ -12,7 +12,7 @@
 
 **Risk:** High — A restore can discard data or leave the Worker incompatible with its schema.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 D03 must record approved Q-10 targets and responsibilities before running the drill.
 

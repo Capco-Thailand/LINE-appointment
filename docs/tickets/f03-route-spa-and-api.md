@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Routing mistakes can break event links or return incorrect API responses.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -48,7 +48,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 ## UX handoff references
 
