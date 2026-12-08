@@ -12,7 +12,7 @@
 
 **Risk:** Low — Local scaffolding uses synthetic data and has no remote side effects.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -48,7 +48,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed Low risk during the handoff. This ticket covers the local application skeleton.
 
 The stack is selected in D-01. Validate the supporting package and tool versions under proposed default P-01. Quality-gate enforcement lands in F05.
 
