@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>นัดหมายของฉัน · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <script src="home.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html">Gathering</a>
+    <a href="access.html#signed-out">จำลองออกจากระบบ</a>
+  </header>
+  <main class="shell stack">
+    <header>
+      <p class="eyebrow">ตัวอย่างหน้าจอ • A04</p>
+      <h1>นัดหมายของฉัน</h1>
+      <p class="muted">ข้อมูลตัวอย่างของผู้ใช้ที่เข้าสู่ระบบแล้ว</p>
+    </header>
+    <div class="actions"><a class="button primary" href="organizer.html">สร้างนัดหมาย</a></div>
+    <nav class="actions" aria-label="มุมมองนัดหมาย" id="event-views">
+      <a class="button" href="#created">ที่ฉันสร้าง</a>
+      <a class="button" href="#joined">ที่ฉันตอบรับ</a>
+      <a class="button" href="#past">ที่ผ่านมา</a>
+      <a class="button" href="#empty">ตัวอย่างรายการว่าง</a>
+      <a class="button" href="#loading">กำลังโหลด</a>
+      <a class="button" href="#load-error">โหลดไม่สำเร็จ</a>
+    </nav>
+    <section class="stack" id="created" aria-labelledby="created-title" data-view>
+      <h2 id="created-title">ที่ฉันสร้าง</h2>
+      <article class="panel stack">
+        <header>
+          <p class="status">ฉบับร่าง</p>
+          <h3>มื้อกลางวันทีมวันศุกร์</h3>
+        </header>
+        <p>ศุกร์ 11 ธ.ค. 2569 เวลา 12:15 น. · ร้านตัวอย่าง</p>
+        <p class="muted">ผู้เข้าร่วม 0 คน</p>
+        <div class="actions"><a class="button" href="organizer.html">จัดการนัดหมาย</a></div>
+      </article>
+    </section>
+    <section class="stack" id="joined" aria-labelledby="joined-title" data-view>
+      <h2 id="joined-title">ที่ฉันตอบรับ</h2>
+      <article class="panel stack">
+        <header>
+          <p class="status">เปิดรับคำตอบ</p>
+          <h3>มื้อเย็นหลังเลิกงาน</h3>
+        </header>
+        <p>ศุกร์ 11 ธ.ค. 2569 เวลา 18:30 น. · ร้านตัวอย่าง</p>
+        <p>ผู้เข้าร่วม 5 คน · คำตอบของฉัน: เข้าร่วม · ยังไม่จ่าย</p>
+        <div class="actions"><a class="button" href="response.html">เปิดนัดหมาย</a></div>
+      </article>
+    </section>
+    <section class="stack" id="past" aria-labelledby="past-title" data-view>
+      <h2 id="past-title">ที่ผ่านมา</h2>
+      <article class="panel stack">
+        <header>
+          <p class="status">เสร็จสิ้น</p>
+          <h3>กาแฟเช้าวันอาทิตย์</h3>
+        </header>
+        <p>อาทิตย์ 29 พ.ย. 2569 เวลา 10:00 น. · ร้านตัวอย่าง</p>
+        <p>ผู้เข้าร่วม 4 คน · คำตอบของฉัน: เข้าร่วม</p>
+        <div class="actions"><a class="button" href="dashboard.html?state=completed#history-state">ดูประวัตินัดหมาย</a></div>
+      </article>
+      <article class="panel stack">
+        <header>
+          <p class="status">ยกเลิกแล้ว</p>
+          <h3>นัดพบทีมช่วงบ่าย</h3>
+        </header>
+        <p>พุธ 2 ธ.ค. 2569 เวลา 15:00 น. · ห้องประชุมตัวอย่าง</p>
+        <p>ผู้เข้าร่วม 2 คน · คำตอบของฉัน: ยังไม่แน่ใจ</p>
+        <div class="actions"><a class="button" href="dashboard.html?state=cancelled#history-state">ดูประวัตินัดที่ยกเลิก</a></div>
+      </article>
+    </section>
+    <section class="panel stack" id="empty" aria-labelledby="empty-title" data-view>
+      <h2 id="empty-title">ยังไม่มีนัดหมาย</h2>
+      <p>สร้างนัดหมายแรกเพื่อเริ่มชวนคนในทีม</p>
+      <div class="actions"><a class="button primary" href="organizer.html">สร้างนัดหมาย</a></div>
+    </section>
+    <section class="panel stack" id="loading" aria-labelledby="loading-title" data-view>
+      <h2 id="loading-title">กำลังโหลดนัดหมาย</h2>
+      <p role="status">โปรดรอสักครู่</p>
+    </section>
+    <section class="panel stack" id="load-error" aria-labelledby="load-error-title" data-view>
+      <h2 id="load-error-title">โหลดนัดหมายไม่สำเร็จ</h2>
+      <p class="notice">ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>
+      <div class="actions"><a class="button primary" href="#created">ลองอีกครั้ง</a></div>
+    </section>
+  </main>
+</body>
+</html>

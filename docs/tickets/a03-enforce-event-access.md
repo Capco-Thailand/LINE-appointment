@@ -12,7 +12,7 @@
 
 **Risk:** High — One access-control error can expose an unrelated event or participant data.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm access duration and forwarding under P-04, plus the newly forwarded cancelled-event case in Q-08, before enabling those paths.
 
@@ -59,7 +59,7 @@ Additional verification. Verify token resolution for one event cannot confer acc
 
 ## UX handoff references
 
-Shared-link entry and invalid or inaccessible event states. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Shared-link entry and invalid or inaccessible event states. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#access-and-home) · [Prototype 1](../../design/page/access.html#unavailable). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

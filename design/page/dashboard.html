@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>สรุปนัดหมาย | Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="shell actions" aria-label="เมนูหลัก">
+      <a href="home.html">หน้าหลัก</a>
+      <a href="response.html">คำตอบของคุณ</a>
+      <a href="index.html">หน้ารวมต้นแบบ</a>
+    </nav>
+  </header>
+  <main class="shell stack">
+    <header class="stack">
+      <p class="eyebrow">ต้นแบบเพื่อทบทวน · ข้อมูลจำลอง</p>
+      <h1>สรุปนัดหมาย</h1>
+      <p>มื้อกลางวันวันศุกร์ · ร้านบ้านใบชา</p>
+      <p class="notice" id="history-state" hidden></p>
+    </header>
+    <section class="panel stack" aria-label="ตัวเลือกสถานการณ์จำลอง">
+      <label for="scenario">ทดลองสถานการณ์ในต้นแบบ</label>
+      <select id="scenario">
+        <option value="normal">มุมมองผู้เข้าร่วม</option>
+        <option value="organizer">มุมมองผู้จัด</option>
+        <option value="zero">ยังไม่มีคนยืนยันเข้าร่วม</option>
+        <option value="empty">ยังไม่มีคำตอบ</option>
+        <option value="disabled">ปิดการติดตามการชำระเงิน</option>
+        <option value="completed">ประวัตินัดหมายที่เสร็จสิ้น</option>
+        <option value="cancelled">ประวัตินัดหมายที่ยกเลิก</option>
+        <option value="loading">กำลังอัปเดต</option>
+        <option value="error">อัปเดตไม่สำเร็จ</option>
+      </select>
+    </section>
+    <section class="panel stack" aria-labelledby="overview-title">
+      <h2 id="overview-title">ภาพรวม</h2>
+      <p id="counts"><strong>5 คน</strong> จาก <strong>2 บัญชี</strong> ที่ยืนยันเข้าร่วม</p>
+      <p class="muted" id="last-updated">ข้อมูลตัวอย่างล่าสุด 11:35 น.</p>
+      <div class="actions">
+        <button class="button" type="button" id="refresh">อัปเดตข้อมูล</button>
+        <button class="button" type="button" data-copy="event">คัดลอกสรุปนัดหมาย</button>
+      </div>
+      <div id="feedback" class="notice" role="status" aria-live="polite" hidden></div>
+    </section>
+    <section class="panel stack" id="summaries" aria-labelledby="summaries-title">
+      <h2 id="summaries-title">รายละเอียด</h2>
+      <div class="actions" role="group" aria-label="เลือกข้อมูลสรุป">
+        <button class="button primary" type="button" aria-pressed="true" aria-controls="attendees" data-view="attendees">ผู้เข้าร่วม</button>
+        <button class="button" type="button" aria-pressed="false" aria-controls="food" data-view="food">อาหาร</button>
+        <button class="button" type="button" id="payments-tab" aria-pressed="false" aria-controls="payments" data-view="payments">การชำระเงิน</button>
+      </div>
+      <section class="stack" id="attendees" aria-labelledby="attendees-title">
+        <h3 id="attendees-title">ผู้เข้าร่วม</h3>
+        <ul id="attendee-list">
+          <li>มิน · เข้าร่วม 2 คน</li>
+          <li>กานต์ · เข้าร่วม 3 คน</li>
+          <li>นัท · ยังไม่แน่ใจ</li>
+        </ul>
+        <p class="muted" id="attendee-empty" hidden>ยังไม่มีคำตอบ</p>
+        <p id="organizer-note" class="notice" hidden>หมายเหตุตัวอย่างของกานต์ · ขอแยกพริก (แสดงสำหรับผู้จัด)</p>
+        <div><button class="button" type="button" data-copy="attendees">คัดลอกสรุปผู้เข้าร่วม</button></div>
+      </section>
+      <section class="stack" id="food" aria-labelledby="food-title" hidden>
+        <h3 id="food-title">อาหาร</h3>
+        <div id="food-summary">
+          <ul>
+            <li>ข้าวกะเพรา · 2 รายการ · ฿160.00</li>
+            <li>ของหวานประจำวัน · 1 รายการ · ยังไม่ระบุราคา</li>
+          </ul>
+          <p><strong>ยอดเฉพาะรายการที่ทราบราคา ฿160.00</strong></p>
+          <p class="muted">มี 1 รายการที่ยังไม่ระบุราคา ยอดนี้ยังไม่ใช่ยอดทั้งหมด</p>
+        </div>
+        <p class="muted" id="food-empty" hidden>ยังไม่มีรายการอาหารจากผู้ที่ยืนยันเข้าร่วม</p>
+        <div><button class="button" type="button" data-copy="food">คัดลอกสรุปอาหาร</button></div>
+      </section>
+      <section class="stack" id="payments" aria-labelledby="payments-title" hidden>
+        <h3 id="payments-title">การชำระเงิน</h3>
+        <p id="payment-progress"><strong>แจ้งว่าจ่ายแล้ว 1 จาก 2 บัญชี</strong> ที่ยืนยันเข้าร่วม</p>
+        <p class="muted" id="payment-empty" hidden>ยังไม่มีบัญชีที่ยืนยันเข้าร่วม</p>
+        <p class="muted">สถานะมาจากการแจ้งของผู้เข้าร่วมแต่ละบัญชี</p>
+        <div><button class="button" type="button" data-copy="payments">คัดลอกสรุปการชำระเงิน</button></div>
+      </section>
+    </section>
+    <section class="panel stack" id="copy-preview" aria-labelledby="copy-title" hidden>
+      <h2 id="copy-title">ข้อความสรุปสำหรับคัดลอก</h2>
+      <p id="copy-message" role="status" aria-live="polite"></p>
+      <label for="copy-text">สรุปจากข้อมูลตัวอย่าง</label>
+      <textarea id="copy-text" rows="4" readonly></textarea>
+    </section>
+  </main>
+</body>
+</html>

@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Incorrect price or menu history handling can corrupt order totals.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -49,13 +49,13 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Gate published price changes that affect payment until P01 is integrated. The expected behavior for editing existing inactive quantities is tracked in Q-03 and R02.
 
 ## UX handoff references
 
-Restaurant and menu editing, disable confirmation, and missing versus zero price display. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Restaurant and menu editing, disable confirmation, and missing versus zero price display. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#menu). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

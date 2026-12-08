@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Copy mistakes can expose historical responses or couple two events.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -50,11 +50,11 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 ## UX handoff references
 
-Duplicate action, resulting draft and required new date/time. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Duplicate action, resulting draft and required new date/time. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#duplicate). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

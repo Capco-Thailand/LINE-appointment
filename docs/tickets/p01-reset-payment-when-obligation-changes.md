@@ -12,7 +12,7 @@
 
 **Risk:** High — A stale or partial reset can misrepresent who still needs to pay.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -56,7 +56,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm Q-12 for notices when a user was already unpaid. Review the proposed preview contract P-06. Integrate this before enabling payment-affecting published mutations.
 
@@ -66,7 +66,7 @@ Additional verification. Exercise both price/payment interleavings and a null-to
 
 ## UX handoff references
 
-Order reset warning, price change impact preview, conflict and return notice. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Order reset warning, price change impact preview, conflict and return notice. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#payment) · [Prototype 2](../../design/page/organizer.html#price-impact). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

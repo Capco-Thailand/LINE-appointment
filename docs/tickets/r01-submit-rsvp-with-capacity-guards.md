@@ -12,7 +12,7 @@
 
 **Risk:** High — Concurrency or access failures can overbook events or lose a participant response.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -54,7 +54,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm Q-02 before clearing orders when leaving GOING. P01 owns the atomic payment reset before exposing affected writes with tracking enabled.
 
@@ -64,7 +64,7 @@ Additional verification. Change the same user’s headcount at capacity and veri
 
 ## UX handoff references
 
-Event detail, RSVP, headcount, closed state and capacity feedback. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Event detail, RSVP, headcount, closed state and capacity feedback. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#response-form). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

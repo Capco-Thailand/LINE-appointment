@@ -12,7 +12,7 @@
 
 **Risk:** High — A partial or stale save can lose orders or overwrite another response.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -50,7 +50,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 P01 must be integrated before exposing order mutations that affect payment obligations under enabled payment tracking.
 
@@ -60,7 +60,7 @@ Additional verification. Submit duplicate requests while an edit is in flight an
 
 ## UX handoff references
 
-Own response summary, edit, save confirmation and conflict recovery. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Own response summary, edit, save confirmation and conflict recovery. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#saved-response). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ตอบรับนัดหมาย | Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <style>
+    label:has(input[type="radio"], input[type="checkbox"]) {
+      display: flex;
+      min-height: 44px;
+      align-items: center;
+      gap: .55rem;
+    }
+  </style>
+  <script src="response.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="shell actions" aria-label="เมนูหลัก">
+      <a href="home.html">หน้าหลัก</a>
+      <a href="dashboard.html">สรุปนัดหมาย</a>
+      <a href="index.html">หน้ารวมต้นแบบ</a>
+    </nav>
+  </header>
+  <main class="shell stack">
+    <header class="stack">
+      <p class="eyebrow">ต้นแบบเพื่อทบทวน · ข้อมูลจำลอง</p>
+      <div><span class="status" id="event-state">เปิดรับคำตอบ</span></div>
+      <h1>มื้อกลางวันวันศุกร์</h1>
+      <p>ศุกร์ 18 ธันวาคม 2569 เวลา 12:00 น. · ร้านบ้านใบชา</p>
+      <p class="muted" id="seat-info">เลือกได้สูงสุด 4 คนในตัวอย่างนี้ รวมตัวคุณด้วย</p>
+    </header>
+    <section class="panel stack" aria-label="ตัวเลือกสถานการณ์จำลอง">
+      <label for="scenario">ทดลองสถานการณ์ในต้นแบบ</label>
+      <select id="scenario">
+        <option value="open">เปิดรับคำตอบ</option>
+        <option value="capacity">มีคนจองที่เพิ่มระหว่างแก้ไข</option>
+        <option value="solo">ผู้จัดปิดการพาผู้ติดตาม</option>
+        <option value="stale">ข้อมูลเปลี่ยนก่อนกดบันทึก</option>
+        <option value="closed">ปิดรับคำตอบ</option>
+        <option value="disabled">ปิดการติดตามการชำระเงิน</option>
+        <option value="reset">ราคาเปลี่ยนหลังแจ้งว่าจ่ายแล้ว</option>
+        <option value="terminal">นัดหมายเสร็จสิ้น</option>
+      </select>
+      <p class="muted">การทดลองนี้ใช้ข้อมูลในหน้านี้เท่านั้น</p>
+    </section>
+    <section class="panel stack" id="saved-response" aria-labelledby="saved-title">
+      <h2 id="saved-title">คำตอบล่าสุดของคุณ</h2>
+      <p id="saved-summary">เข้าร่วม · 2 คน · อาหาร 3 รายการ</p>
+      <p class="muted" id="saved-time">ส่งครั้งแรก 11:20 น. · แก้ไขล่าสุด 11:35 น.</p>
+    </section>
+    <form class="panel stack" id="response-form" novalidate>
+      <h2>ตอบรับนัดหมาย</h2>
+      <fieldset id="rsvp-options" class="stack">
+        <legend>คุณจะเข้าร่วมหรือไม่</legend>
+        <label><input type="radio" name="answer" value="going" checked> เข้าร่วม</label>
+        <label><input type="radio" name="answer" value="maybe"> ยังไม่แน่ใจ</label>
+        <label><input type="radio" name="answer" value="not-going"> ไม่เข้าร่วม</label>
+      </fieldset>
+      <p class="notice" id="no-going" hidden>คำตอบนี้จะไม่ถูกนับในยอดคน อาหาร และการชำระเงิน การจัดการรายการอาหารเดิมยังรอข้อสรุป</p>
+      <fieldset id="going-fields" class="stack">
+        <legend>จำนวนคนและอาหาร</legend>
+        <div class="stack">
+          <label for="headcount">จำนวนคนรวมตัวคุณ</label>
+          <input id="headcount" type="number" min="1" max="4" step="1" value="2" inputmode="numeric" aria-describedby="seat-info" required>
+        </div>
+        <h3>รายการอาหาร</h3>
+        <p class="muted">ใส่ 0 เพื่อไม่เลือกเมนูนั้น เลือก 0 ทุกเมนูได้</p>
+        <div class="stack">
+          <label for="rice">ข้าวกะเพรา · ฿80.00</label>
+          <input id="rice" type="number" min="0" step="1" value="2" inputmode="numeric" required>
+          <label for="rice-note">หมายเหตุสำหรับข้าวกะเพรา (ไม่บังคับ)</label>
+          <textarea id="rice-note" rows="2" aria-describedby="note-visibility"></textarea>
+          <p class="muted" id="note-visibility">มีเพียงคุณและผู้จัดนัดหมายที่เห็นหมายเหตุนี้</p>
+        </div>
+        <div class="stack">
+          <label for="dessert">ของหวานประจำวัน · ยังไม่ระบุราคา</label>
+          <input id="dessert" type="number" min="0" step="1" value="1" inputmode="numeric" required>
+        </div>
+        <p id="subtotal" aria-live="polite">ยอดเฉพาะรายการที่ทราบราคา ฿160.00 — ยังไม่ใช่ยอดทั้งหมด</p>
+      </fieldset>
+      <details>
+        <summary>ตัวอย่างเมนูที่เคยเลือกแต่ปิดขายแล้ว</summary>
+        <p>ชามะนาว · เคยสั่ง 1 แก้ว · ปิดขายแล้ว</p>
+        <p class="muted">รายการเดิมยังอยู่ การลดจำนวนหรือเอาออกยังรอข้อสรุป</p>
+      </details>
+      <div class="notice stack" id="confirmation" hidden>
+        <p>การเปลี่ยนอาหารครั้งนี้จะเปลี่ยนสถานะการชำระเงินเป็น “ยังไม่จ่าย”</p>
+        <label><input type="checkbox" id="confirm-reset"> รับทราบและยืนยันการเปลี่ยนแปลง</label>
+      </div>
+      <p id="response-message" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button class="button primary" id="save-response" type="submit">บันทึกคำตอบ</button>
+        <button class="button" id="refresh-response" type="button" hidden>ดูข้อมูลล่าสุด</button>
+      </div>
+    </form>
+    <section class="panel stack" id="payment" aria-labelledby="payment-title">
+      <h2 id="payment-title">สถานะการชำระเงินของคุณ</h2>
+      <p><strong id="payment-state">จ่ายแล้ว</strong></p>
+      <p class="muted">สถานะนี้มาจากการแจ้งของคุณเอง ระบบไม่ได้รับหรือยืนยันการโอนเงิน</p>
+      <p class="notice" id="payment-notice" hidden></p>
+      <button class="button" id="toggle-payment" type="button">แจ้งว่ายังไม่จ่าย</button>
+      <p id="payment-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

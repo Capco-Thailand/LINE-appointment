@@ -12,7 +12,7 @@
 
 **Risk:** High — A wrong transition can reopen closed responses or mutate terminal events.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -50,7 +50,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm the CLOSED edit allowlist and what qualifies as reopening under Q-05 before enabling those edits.
 
@@ -60,7 +60,7 @@ Additional verification. Exercise a concurrent organizer close and participant r
 
 ## UX handoff references
 
-Manage screen, CLOSED edit controls, reopen conditions and cancel confirmation. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Manage screen, CLOSED edit controls, reopen conditions and cancel confirmation. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#manage). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>เข้าสู่ระบบและเปิดนัดหมาย · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+</head>
+<body>
+  <header class="topbar"><a href="index.html">Gathering</a></header>
+  <main class="shell stack">
+    <header>
+      <p class="eyebrow">ตัวอย่างหน้าจอ • A01–A03</p>
+      <h1>เข้าสู่ระบบและเปิดนัดหมาย</h1>
+      <p class="muted">ลิงก์ในหน้านี้ใช้สาธิตสถานะด้วยข้อมูลจำลอง</p>
+    </header>
+    <nav class="actions" aria-label="เลือกสถานะตัวอย่าง">
+      <a class="button" href="#signin">เข้าสู่ระบบ</a>
+      <a class="button" href="#denied">เข้าสู่ระบบไม่สำเร็จ</a>
+      <a class="button" href="#expired">เซสชันหมดอายุ</a>
+      <a class="button" href="#unavailable">เปิดลิงก์ไม่ได้</a>
+    </nav>
+    <section class="panel stack" id="signin" aria-labelledby="signin-title">
+      <h2 id="signin-title">เข้าสู่ระบบด้วย LINE</h2>
+      <p>ใช้บัญชี LINE เพื่อเปิดนัดหมายที่ผู้จัดแชร์ให้คุณ</p>
+      <div class="actions">
+        <a class="button primary" href="#resume">จำลองการเข้าสู่ระบบ</a>
+        <a class="button" href="home.html">ตัวอย่างเมื่อเปิดจากหน้าแรก</a>
+      </div>
+    </section>
+    <section class="panel stack" id="resume" aria-labelledby="resume-title">
+      <h2 id="resume-title">กลับไปที่นัดหมายที่เปิดไว้</h2>
+      <p>เมื่อยืนยันบัญชีและตรวจสอบสิทธิ์แล้ว คุณจะเห็นรายละเอียดนัดหมายและเลือกตอบรับได้</p>
+      <div class="actions"><a class="button primary" href="response.html">ดูตัวอย่างหน้านัดหมาย</a></div>
+    </section>
+    <section class="panel stack" id="denied" aria-labelledby="denied-title">
+      <h2 id="denied-title">เข้าสู่ระบบไม่สำเร็จ</h2>
+      <p class="notice">หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง</p>
+      <div class="actions"><a class="button primary" href="#signin">ลองเข้าสู่ระบบอีกครั้ง</a></div>
+    </section>
+    <section class="panel stack" id="expired" aria-labelledby="expired-title">
+      <h2 id="expired-title">กรุณาเข้าสู่ระบบอีกครั้ง</h2>
+      <p class="notice">เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ</p>
+      <div class="actions">
+        <a class="button primary" href="#signin">เข้าสู่ระบบอีกครั้ง</a>
+        <a class="button" href="#signed-out">ดูสถานะหลังออกจากระบบ</a>
+      </div>
+    </section>
+    <section class="panel stack" id="signed-out" aria-labelledby="signed-out-title">
+      <h2 id="signed-out-title">ออกจากระบบแล้ว</h2>
+      <p>เข้าสู่ระบบอีกครั้งเพื่อดูนัดหมายของคุณ</p>
+      <div class="actions"><a class="button primary" href="#signin">เข้าสู่ระบบด้วย LINE</a></div>
+    </section>
+    <section class="panel stack" id="unavailable" aria-labelledby="unavailable-title">
+      <h2 id="unavailable-title">เปิดนัดหมายไม่ได้</h2>
+      <p class="notice">ไม่สามารถเปิดนัดหมายนี้ได้ กรุณาขอลิงก์ใหม่จากผู้จัด</p>
+      <div class="actions"><a class="button primary" href="home.html">กลับไปหน้านัดหมายของฉัน</a></div>
+    </section>
+  </main>
+</body>
+</html>

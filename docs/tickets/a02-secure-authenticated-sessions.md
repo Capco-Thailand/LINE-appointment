@@ -12,7 +12,7 @@
 
 **Risk:** High — Broken session or CSRF handling permits unauthorized writes.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 P-03 requires auth UX and security review before accepting the proposed duration and exact session contract.
 
@@ -59,7 +59,7 @@ Additional verification. Verify replay of a cookie captured before logout cannot
 
 ## UX handoff references
 
-Session expiry, sign-out and authentication failure states. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Session expiry, sign-out and authentication failure states. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#access-and-home) · [Prototype 1](../../design/page/access.html#expired). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 
