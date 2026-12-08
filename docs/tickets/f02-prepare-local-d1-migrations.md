@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#6](https://github.com/Capco-Thailand/LINE-appointment/issues/6)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** Medium — Schema mistakes can undermine data integrity or future migrations.
 
-**State:** Requirements review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
+The requirements handoff merged in [PR #5](https://github.com/Capco-Thailand/LINE-appointment/pull/5). The recorded dependencies and approvals govern when work can start.
 
 The final treatment of incomplete drafts and retained orders depends on Q-01 and Q-02. Keep local POC records independent of those choices.
 
