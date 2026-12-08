@@ -1,0 +1,5 @@
+# BMad 7.2 runs the UX completion hook through Facilitate.
+[workflow]
+on_complete = """
+For a UI ticket's UX handoff, complete the BMad UI handoff in {project-root}/foundation/docs/DESIGN_STANDARD.md, including recorded mockup checks and Sofia's links in the ticket. Open {project-root}/docs/TICKETING.md and follow its Ticket creation flow for the ticket/UX PR and subsequent Issue creation. Use its automation status and project commands.
+"""

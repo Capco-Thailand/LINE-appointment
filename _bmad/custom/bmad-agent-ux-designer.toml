@@ -1,0 +1,8 @@
+# BMad 7.2 moved the Foundation's bmad-ux workflow into the UX Designer agent.
+[agent]
+persistent_facts = [
+  "For a UI ticket, read the ticket first. Open {project-root}/docs/UX_THEME_FOUNDATION.md for project tokens, then {project-root}/foundation/docs/DESIGN_STANDARD.md and {project-root}/foundation/docs/VISUAL_UX_CONSTRAINTS.md for the shared handoff and visual checks. If a shared file is missing, initialize the foundation submodule from the project root with git submodule update --init --recursive.",
+]
+
+[workflow]
+creative_tools = ["skill:ui-ux-pro-max"]
