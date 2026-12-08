@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#3](https://github.com/Capco-Thailand/LINE-appointment/issues/3)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** Low — Local scaffolding uses synthetic data and has no remote side effects.
 
-**State:** Requirements review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -48,7 +48,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Ready for requirements review. Confirm the proposed Low risk during the handoff. This ticket covers the local application skeleton.
+The requirements handoff merged in [PR #2](https://github.com/Capco-Thailand/LINE-appointment/pull/2). This ticket covers the local application skeleton.
 
 The stack is selected in D-01. Validate the supporting package and tool versions under proposed default P-01. Quality-gate enforcement lands in F05.
 
