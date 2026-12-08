@@ -6,13 +6,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#13](https://github.com/Capco-Thailand/LINE-appointment/issues/13)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md) · [Customer backlog](../../customer-requirement/TASKS.md)
 
 **Risk:** High — A restore can discard data or leave the Worker incompatible with its schema.
 
-**State:** Requirements review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
+The requirements handoff merged in [PR #5](https://github.com/Capco-Thailand/LINE-appointment/pull/5). The recorded dependencies and approvals govern when work can start.
 
 D03 must record approved Q-10 targets and responsibilities before running the drill.
 
