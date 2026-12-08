@@ -12,7 +12,7 @@
 
 **Risk:** High — Cross-account writes or stale revisions can misstate payment records.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -51,7 +51,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm Q-07 for payment eligibility without orders and Q-04 for enable/disable behavior after responses.
 
@@ -61,7 +61,7 @@ Additional verification. Run a concurrent feature-toggle and payment request and
 
 ## UX handoff references
 
-Own payment status, disabled and terminal states, self-report explanation and stale recovery. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Own payment status, disabled and terminal states, self-report explanation and stale recovery. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#payment). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

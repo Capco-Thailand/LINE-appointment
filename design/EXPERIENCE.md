@@ -1,0 +1,53 @@
+---
+title: Gathering MVP experience
+status: draft
+---
+
+# Gathering MVP experience
+
+The primary path is create and publish → share → sign in → RSVP and order → view summaries → finish. The PRD and accepted ticket requirements govern behavior. Each mockup uses synthetic data and shows the interaction without a live LINE channel or server. [PRD v1.1](../customer-requirement/PRD.md) · [Prototype index](page/index.html)
+
+## Access and home
+
+**A01–A03.** The share entry retains the intended destination through LINE sign-in. Consent denial and provider errors offer a retry. An expired session prompts sign-in again. Invalid or inaccessible invitations use generic Thai copy without event details. Sign-out returns to sign-in. The server owns token verification, access decisions and session validity. [Access preview](page/access.html)
+
+**A04.** Created shows events owned by the viewer. Joined is based on a submitted RSVP. Past shows accessible completed and cancelled events with read-only status. Every signed-in user sees the create action. [Home preview](page/home.html)
+
+## Organizer
+
+**O01–O02.** The owner edits draft details, restaurant, menu and configuration. Group fields by event details, food and settings. Show the difference between a missing price and ฿0.00. A disabled menu item keeps its previous order history. Show field errors beside the controls and preserve draft inputs. [Organizer preview](page/organizer.html)
+
+**O03–O04.** Preview presents publish requirements before a share link becomes available. When food is enabled, publishing requires restaurant and active menu details. A published event offers LINE sharing and a copy fallback. An owned duplicate opens as an independent draft with a fresh identity and empty date, deadline and response history. [Organizer preview](page/organizer.html)
+
+**O05.** Management shows the effective event state and the owner actions allowed in that state. Show explicit controls for reopening and cancelling, with a consequence before a destructive confirmation. Show terminal events as read-only. The exact CLOSED field allowlist remains under review. [Organizer preview](page/organizer.html)
+
+## Response and payment
+
+**R01–R03.** A participant chooses one response. GOING reveals a headcount that includes the participant and offers food when enabled. Keep the personal response and any pending changes visible. Show server capacity or deadline conflicts with a recovery action. Preserve edits across recoverable failures. Distinguish exact, partly known and unknown totals. Preserve history for disabled items while eligibility to edit their quantities is under review. [Response preview](page/response.html)
+
+**P01.** When a change affects a previously reported payment, explain the reset before confirming. Organizers preview the affected paid count before applying a price change. A stale preview requires fresh values. Notify affected participants in the app on return. [Response preview](page/response.html) · [Organizer preview](page/organizer.html)
+
+**P02.** Expose a payment action to the eligible response owner as a self-report. An unknown amount can still be eligible. CLOSED allows eligible payment updates. The UI hides disabled tracking and shows terminal states read-only. When a payment revision is stale, prompt for the latest state. [Response preview](page/response.html)
+
+## Dashboard and history
+
+**P03.** The dashboard shows participant, food and payment summaries to authorized viewers, including those who have yet to RSVP. People and accounts have separate totals. Food and payment summaries use GOING responses. Show known-only totals, missing prices and a no-payment-data state when no account is GOING. Keep sensitive notes within the permitted view. [Dashboard preview](page/dashboard.html)
+
+**P04.** Copy the latest permitted summary and omit restricted notes. Completion warns about unpaid GOING accounts while allowing the owner to continue. Completed and cancelled events appear in read-only history. [Dashboard preview](page/dashboard.html) · [Organizer preview](page/organizer.html) · [Home preview](page/home.html)
+
+**P05.** Show Thai loading, empty, error and conflict states as close as possible to their actions. Support narrow layouts, wrapping Thai copy, programmatic labels, keyboard focus and announced results. Analytics contract and privacy approval are tracked in the ticket. [Core previews](page/index.html)
+
+## Decisions awaiting review
+
+The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.
+
+| IDs | Decision |
+| --- | --- |
+| Q-01, Q-04, P-09 | Required draft fields, feature toggles after responses, and reducing capacity |
+| Q-02, Q-03, P-05 | Order retention when leaving GOING, editing inactive quantities, and amount/date presentation |
+| Q-05 | CLOSED edit allowlist and explicit reopening |
+| Q-07, Q-12, P-06 | Payment eligibility, reset notice when already unpaid, and preview confirmation contract |
+| Q-08, P-03, P-04 | Forwarded or cancelled link access, session duration, and access-grant persistence |
+| P-08 | Proposed green theme and mobile navigation |
+
+[Customer decisions](../customer-requirement/docs/DECISIONS.md) · [Customer UX proposal](../customer-requirement/docs/UX_UI.md)

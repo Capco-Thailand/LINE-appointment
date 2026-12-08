@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>จัดการนัดหมาย | Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <script src="organizer.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="shell" aria-label="เมนูหลัก">
+      <a href="home.html">Gathering</a>
+      <a href="index.html">หน้ารวมแบบร่าง</a>
+    </nav>
+  </header>
+  <main class="shell stack">
+    <header>
+      <p class="eyebrow">สำหรับผู้จัดนัดหมาย</p>
+      <h1>จัดการนัดหมาย</h1>
+      <p class="muted">ต้นแบบเพื่อทบทวนใช้ข้อมูลสมมติ การบันทึก เผยแพร่ และเปลี่ยนสถานะเป็นการจำลอง</p>
+      <nav class="actions" aria-label="ส่วนของต้นแบบ">
+        <a class="button" href="#draft">สร้างและแก้ไข</a>
+        <a class="button" href="#preview">ตรวจสอบก่อนเผยแพร่</a>
+        <a class="button" href="#manage">จัดการสถานะ</a>
+      </nav>
+    </header>
+
+    <section class="panel stack" id="draft" aria-labelledby="draft-heading">
+      <header>
+        <p class="status" id="draft-status">แบบร่าง</p>
+        <h2 id="draft-heading">ข้อมูลนัดหมาย</h2>
+        <p id="draft-policy" class="muted">ยังรอยืนยันว่าบันทึกแบบร่างได้ก่อนกำหนดวันและเวลาหรือไม่ (Q-01)</p>
+      </header>
+      <form class="stack" id="event-form" novalidate>
+        <p class="notice" id="form-error" role="alert" tabindex="-1" hidden></p>
+        <label>ชื่อนัด <input name="title" value="นัดกินข้าววันศุกร์" required></label>
+        <label>รายละเอียด <textarea name="description" rows="2">พบกันหลังเลิกงาน</textarea></label>
+        <label>วันที่นัด <input name="date" type="date" required aria-describedby="draft-policy"></label>
+        <label>เวลาในกรุงเทพฯ <input name="time" type="time" required aria-describedby="draft-policy"></label>
+        <label>สถานที่ <input name="location" value="ร้านบ้านสวน"></label>
+        <label>ลิงก์สถานที่ <input name="locationUrl" type="url" placeholder="https://example.invalid/map"></label>
+        <fieldset class="stack">
+          <legend>การตอบรับและการชำระเงิน</legend>
+          <label>ปิดรับคำตอบ (ถ้ามี) <input name="deadline" type="datetime-local"></label>
+          <label>จำนวนคนสูงสุด (ถ้ามี) <input name="capacity" type="number" min="1" step="1" inputmode="numeric"></label>
+          <label><input name="allowGuests" type="checkbox" checked> อนุญาตผู้ติดตาม</label>
+          <label>จำนวนผู้ติดตามสูงสุด (ถ้ามี) <input name="guestLimit" type="number" min="1" step="1" inputmode="numeric"></label>
+          <label><input name="foodEnabled" type="checkbox" checked> เปิดรายการสั่งอาหาร</label>
+          <label><input name="paymentEnabled" type="checkbox" checked> เปิดการแจ้งสถานะชำระเงิน</label>
+          <label id="payment-instructions">วิธีชำระเงิน (ถ้ามี) <textarea name="paymentInstructions" rows="2"></textarea></label>
+        </fieldset>
+
+        <fieldset class="stack" id="menu">
+          <legend>ร้านอาหารและเมนู</legend>
+          <label>ชื่อร้าน <input name="restaurant" value="ร้านบ้านสวน"></label>
+          <label>ที่อยู่ร้าน <textarea name="restaurantAddress" rows="2"></textarea></label>
+          <label>ลิงก์แผนที่ร้าน <input name="restaurantMap" type="url" placeholder="https://example.invalid/restaurant"></label>
+          <label>ข้อมูลติดต่อร้าน <input name="restaurantContact"></label>
+          <p id="menu-price-note" class="muted">ปล่อยราคาว่างเมื่อยังไม่ทราบราคา ใส่ 0 สำหรับรายการฟรี</p>
+          <div class="stack" id="menu-items">
+            <fieldset class="stack menu-item">
+              <legend>เมนูที่ 1</legend>
+              <label>ชื่อเมนู <input class="menu-name" value="ข้าวผัดเห็ด"></label>
+              <label>ราคา (บาท) <input type="number" class="menu-price" min="0" step="0.01" value="80" aria-describedby="menu-price-note"></label>
+              <button class="button" type="button" data-toggle-menu>ปิดใช้งานเมนู</button>
+            </fieldset>
+            <fieldset class="stack menu-item">
+              <legend>เมนูที่ 2</legend>
+              <label>ชื่อเมนู <input class="menu-name" value="ของหวานประจำวัน"></label>
+              <label>ราคา (บาท) <input type="number" class="menu-price" min="0" step="0.01" aria-describedby="menu-price-note"></label>
+              <button class="button" type="button" data-toggle-menu>ปิดใช้งานเมนู</button>
+            </fieldset>
+            <fieldset class="stack menu-item">
+              <legend>เมนูที่ 3</legend>
+              <label>ชื่อเมนู <input class="menu-name" value="น้ำดื่ม"></label>
+              <label>ราคา (บาท) <input type="number" class="menu-price" min="0" step="0.01" value="0" aria-describedby="menu-price-note"></label>
+              <button class="button" type="button" data-toggle-menu>ปิดใช้งานเมนู</button>
+            </fieldset>
+          </div>
+          <button class="button" id="add-menu" type="button">เพิ่มเมนู</button>
+          <p class="notice" id="menu-change" role="status"></p>
+        </fieldset>
+
+        <div class="actions">
+          <button class="button" id="save-draft" type="button">จำลองบันทึกแบบร่าง</button>
+          <button class="button primary" type="submit">ตรวจสอบก่อนเผยแพร่</button>
+        </div>
+        <p id="draft-feedback" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel stack" id="preview" aria-labelledby="preview-heading">
+      <h2 id="preview-heading" tabindex="-1">ตรวจสอบก่อนเผยแพร่</h2>
+      <p id="preview-start" class="muted">กรอกข้อมูลนัดหมายเพื่อดูตัวอย่าง วันและเวลาเป็นข้อมูลที่ต้องมีตอนเผยแพร่</p>
+      <div class="stack" id="preview-content" hidden>
+        <p class="status">แบบร่าง</p>
+        <h3 id="preview-title"></h3>
+        <p id="preview-date"></p>
+        <p id="preview-location"></p>
+        <ul id="preview-menu"></ul>
+        <div class="actions">
+          <a class="button" href="#draft">กลับไปแก้ไข</a>
+          <button class="button primary" id="publish" type="button">จำลองเผยแพร่</button>
+        </div>
+      </div>
+      <div class="stack" id="share" hidden>
+        <p class="status">เผยแพร่แล้วในต้นแบบ</p>
+        <h3 id="share-heading" tabindex="-1">ลิงก์เชิญเข้าร่วมนัดหมาย</h3>
+        <p class="muted">ลิงก์ตัวอย่างใช้สำหรับทดสอบการคัดลอก</p>
+        <label>ลิงก์เชิญ <input id="invite-link" type="url" value="https://example.invalid/e/demo-invitation" readonly></label>
+        <div class="actions">
+          <button class="button primary" id="share-line" type="button">แชร์ไป LINE</button>
+          <button class="button" id="copy-invite" type="button">คัดลอกลิงก์</button>
+        </div>
+        <p class="notice" id="share-feedback" role="status"></p>
+      </div>
+    </section>
+
+    <section class="panel stack" id="manage" aria-labelledby="manage-heading">
+      <header>
+        <h2 id="manage-heading">สถานะของนัดหมาย</h2>
+        <p class="muted">สถานการณ์ทดสอบแยกจากแบบร่างด้านบน</p>
+      </header>
+      <p class="status" id="event-status" role="status" tabindex="-1">เปิดรับคำตอบ</p>
+      <div class="actions" data-event-states="open">
+        <button class="button" type="button" data-close>ปิดรับคำตอบ</button>
+        <button class="button" type="button" data-expire>จำลองถึงกำหนดปิดรับ</button>
+      </div>
+      <section class="stack" data-event-states="closed" hidden>
+        <p class="notice">ช่วงปิดรับคำตอบจะงดแก้รายการอาหารและราคา รายการข้อมูลทั่วไปที่แก้ได้ยังรอยืนยัน (Q-05)</p>
+        <fieldset class="stack">
+          <legend>เปิดรับคำตอบอีกครั้ง</legend>
+          <label>กำหนดใหม่ (เวลาในกรุงเทพฯ) <input id="reopen-deadline" type="datetime-local"></label>
+          <label><input id="clear-deadline" type="checkbox"> ล้างกำหนดเดิม</label>
+          <button class="button" id="reopen" type="button">จำลองเปิดรับอีกครั้ง</button>
+        </fieldset>
+        <details>
+          <summary>ทำเครื่องหมายว่าเสร็จสิ้น</summary>
+          <p class="notice">ยังมี 2 คนที่แจ้งว่ายังไม่ชำระเงิน คุณสามารถยืนยันให้การนัดหมายเสร็จสิ้นได้</p>
+          <button class="button" type="button" data-next-state="completed">จำลองยืนยันเสร็จสิ้น</button>
+        </details>
+      </section>
+      <details data-event-states="open closed">
+        <summary>ยกเลิกนัดหมาย</summary>
+        <p class="notice">หลังยกเลิก ผู้ที่มีสิทธิ์จะยังเปิดดูประวัติได้ การตอบรับและการแก้ไขจะถูกปิด</p>
+        <button class="button" type="button" data-next-state="cancelled">จำลองยืนยันยกเลิก</button>
+      </details>
+      <p class="notice" data-event-states="completed cancelled" hidden>ประวัตินัดหมายแบบอ่านอย่างเดียว</p>
+      <p class="notice" id="manage-feedback" role="status"></p>
+      <div class="actions">
+        <a class="button" href="#duplicate">ทำสำเนานัดหมาย</a>
+        <a class="button" href="dashboard.html">ดูสรุปนัดหมาย</a>
+      </div>
+    </section>
+
+    <section class="panel stack" id="duplicate" aria-labelledby="duplicate-heading">
+      <h2 id="duplicate-heading">ทำสำเนาเป็นแบบร่างใหม่</h2>
+      <p>สำเนาเก็บข้อมูลร้าน เมนู และการตั้งค่าที่อนุญาต วันนัด กำหนดตอบรับ ลิงก์เชิญ และข้อมูลผู้ร่วมงานของรายการเดิมจะไม่ติดไปด้วย</p>
+      <button class="button" type="button" id="make-copy">จำลองสร้างสำเนา</button>
+      <p class="muted">กรอกวันและเวลาใหม่ก่อนเผยแพร่สำเนา</p>
+    </section>
+
+    <section class="panel stack" id="price-impact" aria-labelledby="impact-heading">
+      <h2 id="impact-heading">ทบทวนผลของการเปลี่ยนราคา</h2>
+      <p>ข้าวผัดเห็ด จาก ฿80.00 เป็น ฿90.00</p>
+      <details open>
+        <summary>ตรวจสอบก่อนยืนยัน</summary>
+        <p class="notice">ตัวอย่างนี้มี 2 คนที่แจ้งจ่ายแล้วและได้รับผลกระทบ หลังยืนยัน ระบบจะเปลี่ยนสถานะของทั้ง 2 คนเป็นยังไม่จ่าย</p>
+        <div class="actions">
+          <button class="button" type="button" data-price-result="fresh">จำลองยืนยันราคา</button>
+          <button class="button" type="button" data-price-result="stale">จำลองข้อมูลเปลี่ยนก่อนยืนยัน</button>
+        </div>
+      </details>
+      <p id="price-feedback" class="notice" role="status"></p>
+      <p class="muted">เงื่อนไขการแจ้งผู้ที่ยังไม่จ่ายหลังราคาเปลี่ยนอยู่ระหว่างทบทวน (Q-12)</p>
+    </section>
+    <nav class="actions" aria-label="ต้นแบบอื่น">
+      <a class="button" href="home.html">หน้ารายการนัดหมาย</a>
+      <a class="button" href="response.html">หน้าตอบรับ</a>
+      <a class="button" href="dashboard.html">หน้าสรุป</a>
+    </nav>
+  </main>
+</body>
+</html>

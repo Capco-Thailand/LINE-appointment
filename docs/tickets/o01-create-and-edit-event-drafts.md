@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Invalid event settings or incorrect ownership can affect later publishing and responses.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -49,13 +49,13 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm Q-01 for required date/time at draft save. Confirm Q-04 and P-09 before enabling the affected post-response configuration changes.
 
 ## UX handoff references
 
-Create and edit screens, field validation, draft resume and feature switches. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Create and edit screens, field validation, draft resume and feature switches. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#draft). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

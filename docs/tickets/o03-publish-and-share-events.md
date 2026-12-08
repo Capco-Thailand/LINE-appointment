@@ -12,7 +12,7 @@
 
 **Risk:** High — Publishing mistakes can expose a draft or issue invalid invitation links.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 AC-006 requires the RSVP path in R01 and real device verification in D02. O04 checks the distinct published link when a duplicate is published.
 
@@ -59,7 +59,7 @@ Additional verification. Simulate concurrent publish attempts for one draft and 
 
 ## UX handoff references
 
-Preview, publication errors, publication success and share actions. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Preview, publication errors, publication success and share actions. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#organizer) · [Prototype 1](../../design/page/organizer.html#preview) · [Prototype 2](../../design/page/organizer.html#share). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Incorrect menu validation or money arithmetic can misstate order amounts.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -51,13 +51,13 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 Open question: Confirm Q-03 for reducing or removing a previously selected inactive item. Confirm Q-04 for feature toggles after responses. Validate proposed amount transport P-05.
 
 ## UX handoff references
 
-Food selection, quantity controls, item notes, inactive items, and partial or unknown totals. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Food selection, quantity controls, item notes, inactive items, and partial or unknown totals. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#response-and-payment) · [Prototype 1](../../design/page/response.html#response-form). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 

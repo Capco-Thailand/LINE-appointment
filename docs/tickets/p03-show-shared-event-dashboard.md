@@ -12,7 +12,7 @@
 
 **Risk:** High — An authorization or aggregation error can expose private notes or misstate attendance and payment.
 
-**State:** Backlog draft
+**State:** UX review
 
 ## Summary and objective
 
@@ -52,7 +52,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Requirements and draft UX handoff are in review. The proposed risk and open product decisions remain pending approval.
 
 An approved implementation plan is required before development under the POD 4 workflow. [Plan approval](../../foundation/docs/TICKETING.md#plan-approval-for-high-risk-and-critical-bugs)
 
@@ -60,7 +60,7 @@ Additional verification. Verify pagination changes the displayed participant row
 
 ## UX handoff references
 
-Participants, food, payments, unknown-price, zero-GOING and disabled-section states. Approved design, experience, and browser-viewable mockups are pending. [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
+Participants, food, payments, unknown-price, zero-GOING and disabled-section states. Draft handoff for review. [Visual design](../../design/DESIGN.md) · [Experience handoff](../../design/EXPERIENCE.md#dashboard-and-history) · [Prototype 1](../../design/page/dashboard.html#summaries). [Customer UX proposal](../../customer-requirement/docs/UX_UI.md) · [UX handoff standard](../../foundation/docs/DESIGN_STANDARD.md#bmad-ui-handoff)
 
 ## Definition of Done
 
