@@ -12,7 +12,7 @@
 
 **Risk:** High — Releasing before mandatory gates pass can expose users to data loss or privacy failures.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 Product-owner acceptance and explicit production deployment authorization are pending.
 

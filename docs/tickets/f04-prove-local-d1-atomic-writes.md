@@ -12,7 +12,7 @@
 
 **Risk:** High — An unproven write design can lose responses, overbook events or preserve stale payment status.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -50,7 +50,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 P-02 remains subject to local proof here and remote proof in D02.
 

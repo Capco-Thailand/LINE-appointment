@@ -12,7 +12,7 @@
 
 **Risk:** Medium — Schema mistakes can undermine data integrity or future migrations.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 The final treatment of incomplete drafts and retained orders depends on Q-01 and Q-02. Keep local POC records independent of those choices.
 

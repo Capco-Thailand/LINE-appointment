@@ -12,7 +12,7 @@
 
 **Risk:** Medium — An exposed mock or weak checks can hide identity and integration defects.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 Validate proposed runner choices in P-01. Coordinate with F02–F04 as their checks become available.
 

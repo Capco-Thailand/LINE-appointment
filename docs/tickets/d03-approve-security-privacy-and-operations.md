@@ -12,7 +12,7 @@
 
 **Risk:** High — Unresolved controls can expose personal data or leave the app without an operational owner.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -49,7 +49,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 Open questions: Q-06 for workload, Q-09 for privacy/ownership, Q-10 for recovery/alerting and Q-11 for plan and budget. Approval is pending.
 

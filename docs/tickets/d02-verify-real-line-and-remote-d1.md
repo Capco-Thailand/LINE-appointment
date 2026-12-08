@@ -12,7 +12,7 @@
 
 **Risk:** High — A local-only result cannot establish device compatibility or cloud write correctness.
 
-**State:** Backlog draft
+**State:** Requirements review
 
 ## Summary and objective
 
@@ -50,7 +50,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-Draft for requirements review. Risk classification is proposed.
+Ready for requirements review. Confirm the proposed risk during the handoff. The recorded dependencies and approvals govern when work can start.
 
 Confirm the Q-06 workload and limits before claiming performance or fan-out acceptance. Run the staging evidence that is available early once authorized.
 
