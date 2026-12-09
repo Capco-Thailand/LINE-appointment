@@ -47,3 +47,9 @@ Record decisions as append-only dated entries with rationale, evidence, owner ap
 ### 2026-12-09 — Q-01 Draft save requirements
 
 The requester confirmed that O01 organizer draft saves require a title, date, and time. The decision applies to the draft form and its API validation. O04 creates duplicate drafts with the date and time cleared so the organizer supplies new values on save. O03 checks its publishing requirements when the organizer publishes. [O01 acceptance criteria](../../docs/tickets/o01-create-and-edit-event-drafts.md#acceptance-criteria)
+
+## 2026-12-09 · P-03 session contract
+
+The independent reviewer approved the seven-day absolute expiry, HTTPS cookie policy, atomic session rotation, per-session CSRF derivation, and explicit Gathering sign-in after session loss. These choices support reload and logout across LINE and external browser sessions. See the [approved A02 plan and review](../../docs/implementation-plan/a02-secure-authenticated-sessions.md) and [security contract](SECURITY.md).
+
+The requester confirmed retaining the official LINE SDK's credential cache on 2026-12-09. Gathering uses the provider token for verification, keeps its own session token in the HttpOnly cookie, and stores only credential hashes in D1. Gathering logout revokes the Gathering session. A user can still have an active LINE login managed by the SDK.

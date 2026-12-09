@@ -14,6 +14,22 @@ export const users = sqliteTable('users', {
   ...timestamps(),
 });
 
+export const sessions = sqliteTable('sessions', {
+  tokenHash: text('token_hash').primaryKey().notNull(),
+  userId: text('user_id').notNull().references(() => users.id),
+  csrfTokenHash: text('csrf_token_hash').notNull(),
+  createdAt: integer('created_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  revokedAt: integer('revoked_at'),
+}, (table) => [
+  index('sessions_user_idx').on(table.userId),
+  index('sessions_expiry_idx').on(table.expiresAt),
+  check('sessions_token_hash_valid', sql`length(${table.tokenHash}) = 64 AND ${table.tokenHash} NOT GLOB '*[^0-9a-f]*'`),
+  check('sessions_csrf_hash_valid', sql`length(${table.csrfTokenHash}) = 64 AND ${table.csrfTokenHash} NOT GLOB '*[^0-9a-f]*'`),
+  check('sessions_duration_valid', sql`typeof(${table.createdAt}) = 'integer'
+    AND typeof(${table.expiresAt}) = 'integer' AND ${table.expiresAt} > ${table.createdAt}`),
+]);
+
 export const events = sqliteTable('events', {
   id: text('id').primaryKey().notNull(),
   organizerId: text('organizer_id').notNull().references(() => users.id),

@@ -11,6 +11,7 @@ Use Node.js 24 or 26 and npm 11. Install the pinned dependency tree with `npm ci
 - Put SPA modules under `src/client/` and Worker code under `src/server/`. Keep Worker bindings and credentials server-side.
 - Enable strict TypeScript and use the repository's ESLint configuration. Put public-boundary integration tests in `tests/`.
 - Copy `.dev.vars.example` to `.dev.vars` when local secrets are needed. Keep local secrets and Wrangler state untracked.
+- For HTTP session testing, set `APP_ORIGIN` to the exact loopback URL printed by Vite and opt in with `ALLOW_INSECURE_LOCAL_SESSION_COOKIE=true` in `.dev.vars`. Deployed sessions require HTTPS.
 - Define SQLite tables with Drizzle in `src/server/db/schema.ts`. Commit reviewed, ordered SQL in `migrations/` and store currency as nullable integer satang and timestamps as UTC epoch milliseconds.
 
 ## Local development and verification
