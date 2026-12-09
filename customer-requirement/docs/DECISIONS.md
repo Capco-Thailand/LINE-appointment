@@ -43,3 +43,7 @@ Source: PRD v1.1. Approved product decisions are not to be overwritten by agent 
 | Q-12 | If price changes while user already unpaid, whether to show reset notice on next visit? | Track revision regardless; propose notice for actually reset paid responses only. |
 
 Record decisions as append-only dated entries with rationale, evidence, owner approval and affected files; update PRD only on explicit approval of product requirement change. Technical docs are not evidence of POC success.
+
+## 2026-12-09 · P-03 session contract
+
+The independent reviewer approved the seven-day absolute expiry, HTTPS cookie policy, atomic session rotation, per-session CSRF derivation, and explicit Gathering sign-in after session loss. These choices support reload and logout across LINE and external browser sessions. See the [approved A02 plan and review](../../docs/implementation-plan/a02-secure-authenticated-sessions.md) and [security contract](SECURITY.md).

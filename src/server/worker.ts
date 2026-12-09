@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { apiError, type ApiEnv } from './api.ts';
 import { lineLogin } from './auth/line-login.ts';
+import { getCurrentUser, logout, requireAuthenticatedMutation, requireSession } from './auth/session.ts';
 
 export function createApp(verifierForChannel?: Parameters<typeof lineLogin>[0]) {
   const app = new Hono<ApiEnv>();
@@ -14,6 +15,8 @@ export function createApp(verifierForChannel?: Parameters<typeof lineLogin>[0]) 
   });
 
   app.get('/api/health', (c) => c.json({ data: { status: 'ok' } }));
+  app.get('/api/me', requireSession, getCurrentUser);
+  app.post('/api/auth/logout', requireAuthenticatedMutation, logout);
   app.route('/api/auth', lineLogin(verifierForChannel));
   app.notFound((c) => apiError(c, 404, 'NOT_FOUND', 'ไม่พบรายการที่ขอ'));
   app.onError((_error, c) => apiError(c, 500, 'INTERNAL_ERROR', 'เกิดข้อผิดพลาด กรุณาลองอีกครั้ง'));

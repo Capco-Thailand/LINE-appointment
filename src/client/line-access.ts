@@ -1,78 +1,93 @@
 import liff from '@line/liff';
 import { safeReturnTo } from '../shared/return-to.ts';
 
-type Retry = { kind: 'reload' | 'login'; returnTo: string };
+type Retry = { kind: 'reload'; returnTo: string } | { kind: 'sign-in'; returnTo: string; renew?: boolean };
 
 export type LineAccess =
-  | { kind: 'sign-in' | 'verified'; returnTo: string }
+  | { kind: 'sign-in' | 'expired' | 'signed-out'; returnTo: string }
+  | { kind: 'verified'; csrfToken: string; returnTo: string }
   | { kind: 'failed'; retry?: Retry };
 
 const returnKey = 'gathering.line.returnTo';
-const callback = getLineCallback();
+const pendingKey = 'gathering.line.signInPending';
+const credentialFields = ['access_token', 'id_token', 'context_token', 'feature_token', 'mst_challenge', 'mst_verifier', 'msit'];
+let initialization: Promise<void> | undefined;
 
-function getLineCallback(): 'denied' | 'success' | undefined {
-  if (window.location.pathname !== '/') return;
-  const params = new URLSearchParams(window.location.search);
-  if (params.has('error')) return 'denied';
-  if (params.has('code')) return 'success';
+function initializeLine() {
+  const liffId: string | undefined = import.meta.env.VITE_LIFF_ID;
+  if (!liffId) throw new Error('LINE sign-in is unavailable');
+  initialization ??= liff.init({ liffId }).catch((error: unknown) => {
+    initialization = undefined;
+    throw error;
+  });
+  return initialization;
 }
 
-function intendedRoute(): string {
-  if (!callback) return safeReturnTo(window.location.pathname);
+function getLineCallback(url: URL): 'denied' | 'success' | undefined {
+  if (url.pathname !== '/') return;
+  if (url.searchParams.has('error')) return 'denied';
+  if (url.searchParams.has('code')) return 'success';
+}
+
+function pendingReturnTo(): string | undefined {
   try {
-    return safeReturnTo(sessionStorage.getItem(returnKey));
+    if (sessionStorage.getItem(pendingKey) === '1') return safeReturnTo(sessionStorage.getItem(returnKey));
   } catch {
-    return '/';
+    // The callback can only complete an intent that the app can read.
   }
 }
 
-function rememberRoute(returnTo: string) {
+function rememberSignIn(returnTo: string) {
+  sessionStorage.setItem(pendingKey, '1');
   try {
     if (returnTo === '/') sessionStorage.removeItem(returnKey);
     else sessionStorage.setItem(returnKey, returnTo);
   } catch {
-    // Some browsers block storage. The callback can still return home.
+    // The app can still recognize the callback and return home.
   }
 }
 
-function clearLineCredentials() {
-  const url = new URL(window.location.href);
-  const fragment = new URLSearchParams(url.hash.slice(1));
-  const credentialFields = ['access_token', 'id_token', 'context_token', 'feature_token', 'mst_challenge', 'mst_verifier', 'msit'];
-  if (!callback && !credentialFields.some((field) => fragment.has(field))) return;
+function clearPendingSignIn() {
+  try {
+    sessionStorage.removeItem(pendingKey);
+    sessionStorage.removeItem(returnKey);
+  } catch {
+    // Browser storage may be unavailable.
+  }
+}
 
+function hasLineFragment(url: URL) {
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  return credentialFields.some((field) => fragment.has(field));
+}
+
+function clearLineCredentials(callback: ReturnType<typeof getLineCallback>) {
+  const url = new URL(window.location.href);
+  if (!callback && !hasLineFragment(url)) return;
   if (callback) url.search = '';
   url.hash = '';
   window.history.replaceState(window.history.state, '', url);
 }
 
-export async function checkLineAccess(): Promise<LineAccess> {
-  const liffId: string | undefined = import.meta.env.VITE_LIFF_ID;
-  if (!liffId) return { kind: 'failed' };
+async function readVerified(response: Response, returnTo?: string): Promise<LineAccess> {
+  const { data } = await response.json();
+  if (typeof data?.user?.id !== 'string' || !data.user.id
+    || typeof data.csrfToken !== 'string' || !/^[a-f0-9]{64}$/.test(data.csrfToken)) {
+    return { kind: 'failed' };
+  }
+  return { kind: 'verified', csrfToken: data.csrfToken, returnTo: returnTo ?? safeReturnTo(data.returnTo) };
+}
 
+async function signedOutAccess(response: Response, returnTo: string): Promise<LineAccess> {
+  const { error } = await response.json();
+  return { kind: error?.code === 'SESSION_EXPIRED' ? 'expired' : 'sign-in', returnTo };
+}
+
+async function bootstrap(returnTo: string): Promise<LineAccess> {
+  const retry: Retry = { kind: 'sign-in', returnTo };
   try {
-    try {
-      await liff.init({ liffId });
-    } finally {
-      clearLineCredentials();
-    }
-
-    const returnTo = intendedRoute();
-    if (callback === 'denied') {
-      return { kind: 'failed', retry: { kind: 'reload', returnTo } };
-    }
-
-    const inClient = liff.isInClient();
-    if (!liff.isLoggedIn()) {
-      return inClient
-        ? { kind: 'failed', retry: { kind: 'reload', returnTo } }
-        : { kind: 'sign-in', returnTo };
-    }
-
-    const retry: Retry = { kind: inClient ? 'reload' : 'login', returnTo };
     const idToken = liff.getIDToken();
-    if (!idToken) return { kind: 'failed', retry };
-
+    if (!idToken) return { kind: 'failed', retry: { ...retry, renew: true } };
     const response = await fetch('/api/auth/line', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -80,20 +95,83 @@ export async function checkLineAccess(): Promise<LineAccess> {
       redirect: 'error',
       body: JSON.stringify({ idToken, returnTo }),
     });
-    if (response.status === 401) return { kind: 'failed', retry };
-    if (!response.ok) return { kind: 'failed' };
-    const { data } = await response.json();
-    if (typeof data?.user?.id !== 'string' || !data.user.id) return { kind: 'failed' };
-    rememberRoute('/');
-    return { kind: 'verified', returnTo: safeReturnTo(data.returnTo) };
+    if (response.status === 401) return { kind: 'failed', retry: { ...retry, renew: true } };
+    if (!response.ok) return { kind: 'failed', retry };
+    const result = await readVerified(response);
+    if (result.kind === 'verified') clearPendingSignIn();
+    return result;
   } catch {
-    if (callback) return { kind: 'failed', retry: { kind: 'reload', returnTo: intendedRoute() } };
-    return { kind: 'failed' };
+    return { kind: 'failed', retry };
   }
 }
 
-export function startLineSignIn(returnTo: string, renew: boolean) {
-  rememberRoute(safeReturnTo(returnTo));
-  if (renew) liff.logout();
-  liff.login({ redirectUri: new URL('/', window.location.origin).href });
+export async function checkLineAccess(): Promise<LineAccess> {
+  const url = new URL(window.location.href);
+  const callback = getLineCallback(url);
+  const pendingRoute = callback ? pendingReturnTo() : undefined;
+  const returnTo = pendingRoute ?? safeReturnTo(url.pathname);
+
+  try {
+    // LIFF may finish its primary redirect before the app reads the session.
+    if (pendingRoute !== undefined || url.searchParams.has('liff.state') || hasLineFragment(url)) {
+      try {
+        await initializeLine();
+      } finally {
+        clearLineCredentials(callback);
+        if (pendingRoute !== undefined) clearPendingSignIn();
+      }
+      if (pendingRoute !== undefined) {
+        if (callback === 'denied') return { kind: 'failed', retry: { kind: 'reload', returnTo } };
+        return await bootstrap(returnTo);
+      }
+    } else {
+      clearLineCredentials(callback);
+    }
+
+    const response = await fetch('/api/me', { cache: 'no-store', redirect: 'error' });
+    if (response.status === 401) return await signedOutAccess(response, returnTo);
+    if (response.ok) return await readVerified(response, returnTo);
+    return { kind: 'failed' };
+  } catch {
+    return { kind: 'failed', retry: { kind: 'reload', returnTo } };
+  }
+}
+
+export async function startLineSignIn(returnTo: string, renew = false): Promise<LineAccess | undefined> {
+  const route = safeReturnTo(returnTo);
+  try {
+    await initializeLine();
+    const inClient = liff.isInClient();
+    if (renew) {
+      if (inClient) {
+        window.location.replace(route);
+        return;
+      }
+      if (liff.isLoggedIn()) liff.logout();
+    }
+    if (liff.isLoggedIn()) return await bootstrap(route);
+    if (inClient) return { kind: 'failed', retry: { kind: 'reload', returnTo: route } };
+    rememberSignIn(route);
+    liff.login({ redirectUri: new URL('/', window.location.origin).href });
+  } catch {
+    clearPendingSignIn();
+    return { kind: 'failed', retry: { kind: 'sign-in', returnTo: route } };
+  }
+}
+
+export async function signOut(csrfToken: string): Promise<LineAccess | undefined> {
+  try {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': csrfToken },
+      referrerPolicy: 'origin',
+      redirect: 'error',
+    });
+    const returnTo = safeReturnTo(window.location.pathname);
+    if (response.status === 204 || response.status === 401) clearPendingSignIn();
+    if (response.status === 204) return { kind: 'signed-out', returnTo };
+    if (response.status === 401) return await signedOutAccess(response, returnTo);
+  } catch {
+    // The UI can retry the sign-out request.
+  }
 }

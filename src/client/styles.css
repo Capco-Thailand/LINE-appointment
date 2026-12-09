@@ -74,9 +74,28 @@ body {
   background: #174b34;
 }
 
-.access-panel button:focus-visible {
+.access-panel button:focus-visible,
+.session-logout:focus-visible {
   outline: 3px solid #245ab5;
   outline-offset: 3px;
+}
+
+.access-header .session-toolbar {
+  justify-content: flex-end;
+}
+
+.session-logout {
+  min-height: 44px;
+  padding-inline: .85rem;
+  border: 1px solid #b7c2b9;
+  border-radius: .65rem;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.session-logout:hover {
+  background: var(--background);
 }
 
 .access-notice {

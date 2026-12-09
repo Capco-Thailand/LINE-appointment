@@ -41,14 +41,17 @@ test('A01 LINE bootstrap against disposable D1 and controlled LINE verification'
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.ok(response.headers.get('x-request-id'));
-    assert.equal(response.headers.get('set-cookie'), null);
+    assert.match(response.headers.get('set-cookie'), /^__Host-gathering_session=/);
     const json = await response.text();
     assert.ok(!json.includes(idToken) && !json.includes(claims.sub) && !json.includes(privateProviderValue));
-    return JSON.parse(json).data;
+    const { data } = JSON.parse(json);
+    assert.match(data.csrfToken, /^[a-f0-9]{64}$/);
+    return data;
   }
 
   async function checkError(response, status, code) {
     assert.equal(response.status, status);
+    assert.equal(response.headers.get('set-cookie'), null);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const json = await response.text();
     assert.ok(!json.includes(idToken) && !json.includes(claims.sub) && !json.includes(privateProviderValue));
@@ -74,7 +77,9 @@ test('A01 LINE bootstrap against disposable D1 and controlled LINE verification'
     ]).then((responses) => Promise.all(responses.map(readSuccess)));
     const user = { id: first[0].user.id, displayName: claims.name, pictureUrl: claims.picture };
     assert.match(user.id, /^[\da-f-]{36}$/);
-    assert.deepEqual(first, [{ user, returnTo: '/e/synthetic-invite' }, { user, returnTo: '/' }]);
+    assert.deepEqual(first.map(({ user, returnTo }) => ({ user, returnTo })), [
+      { user, returnTo: '/e/synthetic-invite' }, { user, returnTo: '/' },
+    ]);
     assert.equal(requests.length, 2);
     for (const request of requests) {
       assert.equal(request.method, 'POST');

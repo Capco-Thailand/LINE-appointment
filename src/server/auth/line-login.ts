@@ -1,11 +1,9 @@
-import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { safeReturnTo } from '../../shared/return-to.ts';
 import { apiError, type ApiEnv } from '../api.ts';
-import { users } from '../db/schema.ts';
 import { createLineIdentityVerifier } from './line-identity.ts';
+import { issueSession, sessionCookie } from './session.ts';
 
 const signInFailed = 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง';
 
@@ -27,6 +25,8 @@ export function lineLogin(verifierForChannel = createLineIdentityVerifier) {
       onError: (c) => apiError(c, 413, 'INVALID_REQUEST', signInFailed),
     }),
     async (c) => {
+      const cookie = sessionCookie(c);
+      if (!cookie) return apiError(c, 403, 'INVALID_ORIGIN', signInFailed);
       const body: unknown = await c.req.json().catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)
         || Object.keys(body).some((key) => key !== 'idToken' && key !== 'returnTo')) {
@@ -42,15 +42,8 @@ export function lineLogin(verifierForChannel = createLineIdentityVerifier) {
       const identity = await verifierForChannel(channelId).verifyIdToken(idToken);
       if (!identity) return apiError(c, 401, 'UNAUTHENTICATED', signInFailed);
 
-      const now = Date.now();
-      const profile = { displayName: identity.displayName, pictureUrl: identity.pictureUrl ?? null, updatedAt: now };
-      const [user] = await drizzle(c.env.DB).insert(users)
-        .values({ id: crypto.randomUUID(), lineUserId: identity.subject, createdAt: now, ...profile })
-        .onConflictDoUpdate({ target: users.lineUserId, set: { ...profile, updatedAt: sql`max(${users.updatedAt}, ${now})` } })
-        .returning({ id: users.id, displayName: users.displayName, pictureUrl: users.pictureUrl });
-
-      if (!user) throw new Error('LINE user upsert did not return a user');
-      return c.json({ data: { user, returnTo: safeReturnTo(returnTo) } });
+      const session = await issueSession(c, cookie, identity);
+      return c.json({ data: { ...session, returnTo: safeReturnTo(returnTo) } });
     },
   );
 }

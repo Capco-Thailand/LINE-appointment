@@ -10,9 +10,9 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 
 | Method / path | Access | Input / output |
 |---|---|---|
-| POST /auth/line | login bootstrap | `{idToken}` → user, csrfToken; set session cookie |
-| POST /auth/logout | A | revoke session, clear cookie; 204 (proposed) |
-| GET /me | A | user (id,displayName,pictureUrl), csrfToken |
+| POST /auth/line | login bootstrap | `{idToken, returnTo?}` → user, csrfToken and validated returnTo, and set the rotated session cookie |
+| POST /auth/logout | A | Exact Origin and `X-CSRF-Token` header. Revoke session, clear cookie, return 204. |
+| GET /me | A | Public user (id, displayName, pictureUrl) and csrfToken. Return 401 with `SESSION_EXPIRED` for a presented session that expired. |
 | GET /events | A | query view=created/joined/past, cursor, limit; event cards and own RSVP/payment only |
 | POST /events | A | EventInput; 201 DRAFT EventView, owner from session |
 | GET /events/share/:token | A | validate token, resolve canonical event ID; see access caveat below |

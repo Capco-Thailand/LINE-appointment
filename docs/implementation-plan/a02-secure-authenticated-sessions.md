@@ -3,10 +3,13 @@ title: Protect sessions and authenticated writes
 type: feature
 ticket: a02-secure-authenticated-sessions
 created: '2026-12-09'
-status: draft
+status: in-review
 baseline_revision: fe7d65274123dbd7771eec6f8d3bc8b0f4027a0b
 route: full
 route_source: manual
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 risk: high
 context:
   - docs/CODING_STANDARD.md
@@ -21,6 +24,7 @@ context:
 ---
 
 **Ticket:** docs/tickets/a02-secure-authenticated-sessions.md
+**Plan approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/18#issuecomment-7542666613
 
 <frozen-after-approval reason="human-owned intent">
 
@@ -50,7 +54,9 @@ After verified login, revoke the previous presented session and insert its succe
 
 ## Readiness
 
-Confirm the P-03 duration, production cookie attributes, and rehydration contract through auth UX and security review. The high-risk implementation approval is required before code changes. The current baseline includes A01 on `main`, the staged Worker configuration, and the LINE verification compatibility fix. The reviewable intent from `98746c3ffa667d6fffc30e35bc991d4fb47e1bd6` remains unchanged.
+The independent reviewer approved the proposed P-03 session duration, cookie rules, rotation, CSRF and browser rehydration contract in `98746c3ffa667d6fffc30e35bc991d4fb47e1bd6`. The current baseline includes A01 on `main`, the staged Worker configuration, and the LINE verification compatibility fix.
+
+Implementation worktree is the directory containing this plan and project files. The Foundation submodule documentation is available from the primary repository worktree if that read-only submodule is absent here. Keep application and protocol changes on this branch and use disposable fixtures during verification.
 
 ## Code Map
 
@@ -69,3 +75,19 @@ Confirm the P-03 duration, production cookie attributes, and rehydration contrac
 ## Verification
 
 Run the focused Worker and browser checks, `npm run check`, and `npm run test:routing`. Keep the complete browser report and inspect generated production artifacts and application logs for test fixtures and raw credentials.
+
+### Local acceptance evidence
+
+Verified on 2026-12-09 in the A02 worktree based on `69f4ebd78a6d16a7566cf6edf9305d9fd34bfa35` with the implementation changes applied. The frozen plan matches the approved revision. Verification used disposable D1, controlled LINE responses and Chromium. [Worker checks](../../tests/auth-session.test.mjs) · [A01 regression checks](../../tests/line-login.test.mjs) · [Browser scenarios](../../tests/browser/auth-session.spec.ts)
+
+| Criterion | Expected result and local observation |
+| --- | --- |
+| Session issuance and reload | Bootstrap and `/api/me` returned 200 with private, no-store responses. The opaque token appeared only in the HttpOnly cookie. D1 held the session and CSRF hashes, the same internal user ID, timestamps and a null revocation time. Reload restored the invitation with one LINE bootstrap total. |
+| Expiry and rotation | The current cookie returned 200 one millisecond before expiry and 401 `SESSION_EXPIRED` at the boundary. Successful rotation preserved the user ID, set the predecessor's revocation time and issued a successor. The predecessor returned 401. Chromium rendered the reviewed Thai expiry copy at 320 px with no horizontal overflow and a focused 44 px action, then opened the original invitation after explicit sign-in. |
+| Logout and replay | Valid logout returned 204, changed only the current row's revocation time and cleared the session cookie with matching attributes. Replayed reads and writes returned 401. Reload with the controlled LINE login still active showed the normal sign-in screen. |
+| Mutation rejection | Wrong or missing Origin and wrong or missing CSRF returned 403. Missing session returned 401. Each rejected request left the session rows unchanged and sent no cookie. A foreign Origin on `GET /api/me` returned 403. |
+| Failure and credential handling | An injected session insert failure returned a generic 500 without issuing a cookie. The session snapshot was unchanged and the prior cookie still returned 200. The API and app logs contained no raw session or provider token or provider-private details. The local HTTP cookie required explicit loopback configuration, and the HTTPS route used the Secure cookie even with the local option set. |
+
+The test-first bootstrap check failed on the missing cookie. The logout check failed with 404 for the absent route. The Chromium reload check observed two LINE bootstraps before session restoration was implemented. The focused checks passed after the corresponding changes. A separate populated D1 upgrade from migration 0002 to 0003 preserved the existing user and created an empty session table.
+
+`npm run check` passed lint, typecheck, 28 Node tests and the production build. After the final client-only LINE retry fix, lint, typecheck and the production build passed again. The final `npm run test:routing` passed all 16 scenarios on Chromium 159.0.8154.6. The complete HTML report and 19 screenshots are in the [local browser report](../../playwright-report/index.html) and [report archive](../../.wrangler/a02-verification/playwright-report.zip). Browser checks confirmed the app kept credentials out of JavaScript-visible cookies and browser storage and ignored an unsolicited callback after logout. The 320 px comparison is attached to the expiry scenario. The final production bundles and verification logs contained no fixture or credential indicators. Live LINE devices and deployed environments were outside this local verification.

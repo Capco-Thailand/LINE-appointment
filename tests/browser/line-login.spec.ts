@@ -30,8 +30,11 @@ async function reference(page: Page, info: TestInfo, state: 'signin' | 'denied')
 test('A01 AC-001 LIFF primary entry initializes before resuming the intended event', async ({ page, line }, info) => {
   await line.mode('in-client');
   await page.goto('/?liff.state=%2Fe%2Fsynthetic-invite');
-  await expect(page.getByRole('heading', { name: eventHeading, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: signInTitle })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(destination + '$'));
+  expect(line.bootstraps).toHaveLength(0);
+  await page.getByRole('button', { name: signInTitle }).click();
+  await expect(page.getByRole('heading', { name: eventHeading, exact: true })).toBeVisible();
   expect(line.bootstraps).toEqual([{ idToken: token, returnTo: destination }]);
   await capture(page, info, 'LIFF event destination');
 });
@@ -113,6 +116,7 @@ test('A01 AC-001 provider failure stays generic and retry resumes the intended e
   page.on('console', (message) => logs.push(message.text()));
   page.on('pageerror', (error) => logs.push(error.message));
   await page.goto(destination);
+  await page.getByRole('button', { name: signInTitle }).click();
   await expect(page.getByRole('heading', { name: recoveryTitle })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/private-provider-detail|synthetic-line-id-token/);
   expect(logs.join('\n')).not.toMatch(/private-provider-detail|synthetic-line-id-token/);
@@ -136,14 +140,36 @@ test('A01 AC-001 retry after an invalid external credential restarts LINE login'
   expect(line.bootstraps).toHaveLength(2);
 });
 
-test('A01 AC-001 off-site, protocol-relative and malformed destinations fall back to home', async ({ page, line }, info) => {
+test('A01 AC-001 retry inside LINE reloads an invalid credential and offers explicit sign-in', async ({ page, line }, info) => {
+  await line.mode('in-client');
+  line.invalidCredentialOnce = true;
+  await page.goto(destination);
+  await page.getByRole('button', { name: signInTitle }).click();
+  await expect(page.getByRole('heading', { name: recoveryTitle })).toBeVisible();
+  await page.getByRole('button', { name: retryLabel }).click();
+  await expect(page.getByRole('button', { name: signInTitle })).toBeVisible();
+  expect(line.bootstraps).toHaveLength(1);
+  await capture(page, info, 'Explicit sign-in after LINE reload');
+  await page.getByRole('button', { name: signInTitle }).click();
+  await expect(page.getByRole('heading', { name: eventHeading, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(destination + '$'));
+  expect(line.bootstraps).toHaveLength(2);
+});
+
+test('A01 AC-001 unrequested callbacks and unsafe return destinations lead to the home sign-in', async ({ page, line }, info) => {
   await line.mode('in-client');
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: signInTitle })).toBeVisible();
   for (const returnTo of ['https://other.example', '//other.example', '/e/%2f%2fother.example']) {
+    await page.context().clearCookies();
+    const previousBootstraps = line.bootstraps.length;
     line.unsafeReturnFromApi = returnTo;
     await page.evaluate(({ key, value }) => sessionStorage.setItem(key, value), { key: returnKey, value: returnTo });
     await page.goto('/?code=synthetic-oauth-code&returnTo=' + encodeURIComponent(returnTo));
+    await expect(page.getByRole('heading', { name: signInTitle })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search && !url.hash);
+    expect(line.bootstraps).toHaveLength(previousBootstraps);
+    await page.getByRole('button', { name: signInTitle }).click();
     await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search && !url.hash);
     expect(line.bootstraps.at(-1)).toEqual({ idToken: token, returnTo: '/' });
