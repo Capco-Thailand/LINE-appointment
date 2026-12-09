@@ -21,6 +21,7 @@ context:
 ---
 
 **Ticket:** docs/tickets/a03-enforce-event-access.md
+**Plan approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/27#issuecomment-7542768377
 
 <frozen-after-approval reason="human-owned intent">
 
@@ -49,7 +50,7 @@ Keep the grant scoped to the resolved event and authenticated account. Record it
 
 ## Readiness
 
-A02 session validation and CSRF must be available before implementation. The high-risk plan requires approval by a qualified independent reviewer. Keep the approved frozen intent intact when updating the integration base.
+A02 session validation and CSRF must be available on `main` before implementation. The independent approval is recorded above. Keep the approved frozen intent intact when updating the integration base.
 
 ## Code Map
 
