@@ -4,7 +4,7 @@ type: feature
 ticket: a02-secure-authenticated-sessions
 created: '2026-12-09'
 status: draft
-baseline_revision: afd64b371edb1d35c2b9d480775c20569238dc57
+baseline_revision: fe7d65274123dbd7771eec6f8d3bc8b0f4027a0b
 route: full
 route_source: manual
 risk: high
@@ -50,7 +50,7 @@ After verified login, revoke the previous presented session and insert its succe
 
 ## Readiness
 
-Confirm the P-03 duration, production cookie attributes, and rehydration contract through auth UX and security review. The high-risk implementation approval is required before code changes. A01 must be available on the implementation base.
+Confirm the P-03 duration, production cookie attributes, and rehydration contract through auth UX and security review. The high-risk implementation approval is required before code changes. The current baseline includes A01 on `main`, the staged Worker configuration, and the LINE verification compatibility fix. The reviewable intent from `98746c3ffa667d6fffc30e35bc991d4fb47e1bd6` remains unchanged.
 
 ## Code Map
 
