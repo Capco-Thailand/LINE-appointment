@@ -19,6 +19,7 @@ context:
 ---
 
 **Ticket:** docs/tickets/d01-deploy-isolated-staging.md
+**Plan approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/10#issuecomment-7541938005
 
 <frozen-after-approval reason="human-owned intent">
 
@@ -59,5 +60,7 @@ Use the runbook names `gathering-staging` and `gathering-db-staging`, a staging 
 ## Verification
 
 Run local isolation tests and application checks. Attach red and green guard results, sanitized dry-run and staging binding evidence, migration status and HTTPS smoke results after authorized deployment.
+
+On December 9, 2026, Wrangler created `gathering-db-staging` in account `c286c13e09a5b1f7388c9936e11dd0e8` and reported APAC. A separate inventory query confirmed database ID `0053ba50-ac35-4a1f-83dc-58168707c60c`. Migrations, the Worker binding, and HTTPS deployment are pending.
 
 [Cloudflare environments](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
