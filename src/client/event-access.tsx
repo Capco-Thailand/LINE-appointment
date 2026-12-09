@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
-import { isCanonicalEventPath } from '../shared/return-to.ts';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 
 type EventRoute = 'invitation' | 'event' | 'dashboard';
 
@@ -49,12 +49,18 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
   return { kind: 'failed' };
 }
 
+function EventHomeLink() {
+  const { state } = useLocation();
+  const homePath: unknown = state?.homePath;
+  return <Link className="access-action" to={isHomePath(homePath) ? homePath : '/'}>กลับไปหน้านัดหมายของฉัน</Link>;
+}
+
 export function UnavailableEvent() {
   return (
     <section className="access-panel" aria-labelledby="event-access-title">
       <h1 id="event-access-title">เปิดนัดหมายไม่ได้</h1>
       <p className="access-notice">ไม่สามารถเปิดนัดหมายนี้ได้ กรุณาขอลิงก์ใหม่จากผู้จัด</p>
-      <Link className="access-action" to="/">กลับไปหน้านัดหมายของฉัน</Link>
+      <EventHomeLink />
     </section>
   );
 }
@@ -86,6 +92,7 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
+        <EventHomeLink />
       </section>
     );
   }
@@ -93,6 +100,7 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     <section className="access-panel" aria-labelledby="event-access-title">
       <h1 id="event-access-title">เปิดนัดหมายไม่สำเร็จ</h1>
       <button type="button" onClick={() => window.location.reload()}>ลองอีกครั้ง</button>
+      <EventHomeLink />
     </section>
   );
 }

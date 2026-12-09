@@ -89,7 +89,7 @@ body {
 }
 
 .access-header .session-toolbar {
-  justify-content: flex-end;
+  justify-content: space-between;
 }
 
 .session-logout {
@@ -111,4 +111,88 @@ body {
   border-radius: .65rem;
   background: #fff3d7;
   color: #704711;
+}
+
+.home-stack {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-stack h1 {
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+}
+
+.home-stack h2 {
+  font-size: 1.25rem;
+}
+
+.home-stack h3 {
+  font-size: 1.1rem;
+}
+
+.home-stack :is(h1, h2, h3) {
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.home-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.home-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .5rem .85rem;
+  border: 1px solid #b7c2b9;
+  border-radius: .65rem;
+  background: #fff;
+  color: var(--foreground);
+  font-weight: 650;
+  text-align: center;
+  cursor: pointer;
+}
+
+.home-action:hover {
+  background: #e6f3e9;
+}
+
+.home-action:is(.home-primary, [aria-current="page"]) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.home-action:is(.home-primary, [aria-current="page"]):hover {
+  background: #174b34;
+}
+
+.home-action:focus-visible {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.home-status {
+  display: inline-block;
+  padding: .15rem .55rem;
+  border-radius: .35rem;
+  background: #e6f3e9;
+  color: #19563c;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.home-status[data-status="CANCELLED"] {
+  background: #fdeceb;
+  color: #942f2b;
+}
+
+.home-card-response {
+  color: #4a5b51;
 }

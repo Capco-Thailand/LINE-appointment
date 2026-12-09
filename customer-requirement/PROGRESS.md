@@ -6,7 +6,7 @@ Initialized 2026-12-08 from PRD v1.1. The task log records verified implementati
 |---|---|---|
 | Documentation | Ready for review | PRD preserved; supporting technical documents are proposed defaults |
 | P0 | Verified | Foundation tickets F01–F05 merged into main |
-| P1–P4 | In progress | A01 LINE sign-in and A02 sessions are on main and deployed to staging. A03 event access is in review |
+| P1–P4 | In progress | A01 LINE sign-in and A02 sessions are on main and deployed to staging. A03 event access is merged into main |
 | P5 | In progress | D01 Cloudflare staging is live. LINE console setup and real-device verification are pending |
 
 ## Current open items
@@ -39,4 +39,11 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Implemented event-scoped invitation grants, a read-only invitation resolver, and canonical event authorization. Previously published cancelled events open in their read-only state.
 - Disposable D1 and controlled LINE Chromium tests cover owner and grantee access, generic 404s, draft privacy, invitation resolution without an RSVP, and token removal from the browser URL. [A03 verification](../docs/implementation-plan/a03-enforce-event-access.md#verification)
-- The Thai My Events plan is ready for A04 once A03 merges. [A04 issue](https://github.com/Capco-Thailand/LINE-appointment/issues/19)
+- A03 merged into main. Staging is on A02.
+
+### 2026-12-09 — A04 My Events
+
+- Implemented the signed-in Thai Created, Joined and Past views, with an authenticated create entry and canonical event links.
+- The private, paged collection reuses A03 access rules and returns attendance totals and the viewer's own RSVP and relevant payment state.
+- Review follow-up added a return link to the originating Home view and verified keyboard focus through Load More and Retry. Disposable D1 query plans showed indexed Created lookup and event scans for Joined and Past.
+- Local lint, typecheck, production build, 33 Node tests and 31 Chromium scenarios passed. The browser report includes 1280 and 320 px app and prototype captures. [A04 verification](../docs/implementation-plan/a04-show-my-events-home.md#local-verification--2026-12-09)

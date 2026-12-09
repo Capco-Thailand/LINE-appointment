@@ -59,7 +59,7 @@ for (const intended of [destination, '/']) {
       button.click(),
     ]);
     expect((await bootstrap.allHeaders()).referer ?? '').not.toContain(destination);
-    await expect(page.getByRole('heading', { name: intended === '/' ? 'Gathering' : eventHeading, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: intended === '/' ? 'นัดหมายของฉัน' : eventHeading, exact: true })).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === (intended === '/' ? '/' : canonical) && !url.search && !url.hash);
     expect(line.bootstraps).toEqual([{ idToken: token, returnTo: intended }]);
     expect(await page.evaluate((key) => sessionStorage.getItem(key), returnKey)).toBeNull();
@@ -193,7 +193,7 @@ test('A01 AC-001 unrequested callbacks and unsafe return destinations lead to th
     await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search && !url.hash);
     expect(line.bootstraps).toHaveLength(previousBootstraps);
     await page.getByRole('button', { name: signInTitle }).click();
-    await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน', exact: true })).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search && !url.hash);
     expect(line.bootstraps.at(-1)).toEqual({ idToken: token, returnTo: '/' });
   }
@@ -211,7 +211,7 @@ test('A01 AC-001 a browser that blocks return-path storage can still sign in to 
   }, returnKey);
   await page.goto(destination);
   await page.getByRole('button', { name: signInTitle }).click();
-  await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน', exact: true })).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search && !url.hash);
   expect(line.bootstraps).toEqual([{ idToken: token, returnTo: '/' }]);
   await capture(page, info, 'Home after blocked return-path storage');

@@ -35,7 +35,7 @@ async function accessFixture(t) {
     },
   }));
   const env = { DB: db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890' };
-  const request = (path, init) => app.request(origin + path, init, env);
+  const request = (path, init, database = db) => app.request(origin + path, init, { ...env, DB: database });
 
   async function login(name) {
     const response = await request('/api/auth/line', {
@@ -245,4 +245,140 @@ test('A03 completed invitations preserve existing access without granting access
   await assertPrivateNotFound(await post(outsider));
   await assertPrivateNotFound(await read(events.public, outsider));
   assert.deepEqual(await grants(), before);
+});
+
+test('A04 My Events filters each view and limits card fields', async (t) => {
+  const { db, login, request } = await accessFixture(t);
+  const [owner, guest, outsider] = await Promise.all(['owner', 'guest', 'outsider'].map(login));
+  const date = Date.parse('2026-12-11T05:15:00Z');
+  const fixture = {
+    joined: '00000000-0000-4000-8000-000000000201',
+    completed: '00000000-0000-4000-8000-000000000202',
+    cancelled: '00000000-0000-4000-8000-000000000203',
+    privatePast: '00000000-0000-4000-8000-000000000204',
+    privateDraft: '00000000-0000-4000-8000-000000000205',
+    paymentDisabled: '00000000-0000-4000-8000-000000000206',
+    neverPublished: '00000000-0000-4000-8000-000000000207',
+  };
+  const insertEvent = db.prepare(`INSERT INTO events (id, organizer_id, share_token, title, description,
+    event_datetime, location_name, restaurant_name, response_deadline, enable_payment_tracking, status,
+    published_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insertGrant = db.prepare('INSERT INTO event_access (event_id, user_id, granted_at) VALUES (?, ?, ?)');
+  const insertRsvp = db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, guest_count,
+    is_paid, payment_revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 17, ?, ?)`);
+  await db.batch([
+    ...[
+      [fixture.joined, 'PUBLISHED', date, 1, date],
+      [fixture.completed, 'COMPLETED', date - 1, 1, date],
+      [fixture.cancelled, 'CANCELLED', date - 2, 1, date],
+      [fixture.privatePast, 'COMPLETED', date - 3, 1, date],
+      [fixture.privateDraft, 'DRAFT', null, 1, null],
+      [fixture.paymentDisabled, 'PUBLISHED', date, 0, date],
+      [fixture.neverPublished, 'CANCELLED', null, 1, null],
+    ].map(([id, status, scheduledAt, tracking, publishedAt]) => insertEvent.bind(id, users.owner,
+      'private-token-' + id, 'Synthetic ' + id.slice(-3), 'Full event details', scheduledAt, 'Meeting room',
+      'Fixture restaurant', id === fixture.joined ? 1 : null, tracking, status, publishedAt, date, date)),
+    ...[events.public.id, fixture.joined, fixture.completed, fixture.cancelled, fixture.privateDraft,
+      fixture.paymentDisabled, fixture.neverPublished].map((id) => insertGrant.bind(id, users.guest, date)),
+    ...[
+      [fixture.joined, users.guest, 'GOING', 2, 0],
+      [fixture.joined, users.owner, 'GOING', 3, 1],
+      [fixture.joined, users.outsider, 'MAYBE', 0, 1],
+      [fixture.completed, users.guest, 'MAYBE', 0, 1],
+      [fixture.privatePast, users.guest, 'GOING', 1, 1],
+      [fixture.privateDraft, users.guest, 'GOING', 1, 1],
+      [fixture.paymentDisabled, users.guest, 'GOING', 1, 1],
+      [fixture.neverPublished, users.guest, 'GOING', 1, 1],
+      [events.public.id, users.owner, 'GOING', 4, 1],
+    ].map(([event, user, status, count, paid], index) =>
+      insertRsvp.bind(crypto.randomUUID(), event, user, status, count, paid, date + index, date + index)),
+  ]);
+
+  const list = (query, headers) => request('/api/events' + query, { headers });
+  const anonymous = await list('?view=created');
+  assert.equal(anonymous.status, 401);
+  assert.equal((await anonymous.json()).error.code, 'UNAUTHENTICATED');
+  const readList = async (query, headers) => {
+    const response = await list(query, headers);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return (await response.json()).data;
+  };
+  const ids = ({ items }) => items.map(({ id }) => id);
+
+  assert.deepEqual(await readList('?view=created', { ...guest, 'X-User-Id': users.owner }), { items: [], nextCursor: null });
+  const created = await readList('?view=created', owner);
+  assert.deepEqual(ids(created), [fixture.joined, fixture.paymentDisabled, fixture.completed, fixture.cancelled,
+    fixture.privatePast, events.public.id, events.other.id, events.draft.id, fixture.privateDraft, fixture.neverPublished]);
+  assert.equal(created.items.find(({ id }) => id === events.draft.id).eventDateTime, null);
+  assert.deepEqual(ids(await readList('?view=joined', owner)), [fixture.joined, events.public.id]);
+  assert.deepEqual(await readList('?view=joined', outsider), { items: [], nextCursor: null });
+
+  const first = await readList('?view=joined&limit=1', guest);
+  assert.equal(typeof first.nextCursor, 'string');
+  assert.deepEqual(first.items, [{
+    id: fixture.joined,
+    canonicalPath: '/events/' + fixture.joined,
+    title: 'Synthetic 201',
+    eventDateTime: '2026-12-11T05:15:00.000Z',
+    locationName: 'Meeting room',
+    restaurantName: 'Fixture restaurant',
+    effectiveStatus: 'CLOSED',
+    goingCount: 5,
+    rsvpStatus: 'GOING',
+    isPaid: false,
+  }]);
+  assert.equal((await readList('?view=joined', owner)).items[0].isPaid, true);
+  const next = await readList('?view=joined&limit=1&cursor=' + encodeURIComponent(first.nextCursor), guest);
+  assert.deepEqual(ids(next), [fixture.paymentDisabled]);
+  assert.equal(next.items[0].isPaid, null);
+  assert.equal(typeof next.nextCursor, 'string');
+  const last = await readList('?view=joined&limit=1&cursor=' + encodeURIComponent(next.nextCursor), guest);
+  assert.deepEqual(ids(last), [fixture.completed]);
+  assert.equal(last.items[0].rsvpStatus, 'MAYBE');
+  assert.equal(last.items[0].isPaid, null);
+  assert.equal(last.nextCursor, null);
+
+  const numberedCreated = await readList('?view=created&limit=7', owner);
+  const nullDates = await readList('?view=created&limit=2&cursor=' + encodeURIComponent(numberedCreated.nextCursor), owner);
+  assert.deepEqual(ids(nullDates), [events.draft.id, fixture.privateDraft]);
+  assert.deepEqual(ids(await readList('?view=created&cursor=' + encodeURIComponent(nullDates.nextCursor), owner)),
+    [fixture.neverPublished]);
+
+  const past = await readList('?view=past', guest);
+  assert.deepEqual(ids(past), [fixture.completed, fixture.cancelled]);
+  assert.equal(past.items[1].rsvpStatus, null);
+  assert.equal(past.items[1].isPaid, null);
+  assert.deepEqual(ids(await readList('?view=past', owner)), [fixture.completed, fixture.cancelled, fixture.privatePast, fixture.neverPublished]);
+  assert.deepEqual(await readList('?view=past', outsider), { items: [], nextCursor: null });
+
+  for (const query of ['?view=all', '?view=joined&view=created', '?limit=0', '?limit=51', '?limit=1.5', '?limit=',
+    '?cursor=invalid', '?view=past&cursor=' + encodeURIComponent(first.nextCursor)]) {
+    const response = await list(query, guest);
+    assert.equal(response.status, 400, query);
+    assert.equal((await response.json()).error.code, 'INVALID_REQUEST');
+  }
+
+  for (const [view, headers] of [['created', owner], ['joined', guest], ['past', guest]]) {
+    const prepared = [];
+    const tracedDb = {
+      prepare(query) {
+        const statement = db.prepare(query);
+        return {
+          bind(...params) {
+            prepared.push({ query, params });
+            return statement.bind(...params);
+          },
+        };
+      },
+    };
+
+    const response = await request('/api/events?view=' + view, { headers }, tracedDb);
+    assert.equal(response.status, 200);
+    const collection = prepared.find(({ query }) => /from "events"/i.test(query));
+    assert.ok(collection, 'Expected the real collection SQL to pass through D1');
+    const { results } = await db.prepare('EXPLAIN QUERY PLAN ' + collection.query).bind(...collection.params).all();
+    assert.ok(results.length > 0, 'Expected D1 to explain the collection query');
+    t.diagnostic(view + ' plan: ' + results.map(({ detail }) => detail).join(' | '));
+  }
 });

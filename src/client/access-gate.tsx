@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { isHomePath } from '../shared/return-to.ts';
 import { checkLineAccess, type LineAccess, signOut, startLineSignIn } from './line-access.ts';
 
 function updateLocation(access: LineAccess) {
@@ -45,6 +46,7 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
       <>
         <header className="access-header">
           <div className="access-shell session-toolbar">
+            <span>Gathering</span>
             <button type="button" className="session-logout" disabled={endingSession}
               onClick={() => void endSession(screen.csrfToken)}>
               {endingSession ? 'กำลังออกจากระบบ' : 'ออกจากระบบ'}
@@ -95,7 +97,7 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
           {screen.kind === 'loading' && <p role="status">กรุณารอสักครู่</p>}
           {screen.kind === 'sign-in' && (
             <>
-              <p>{screen.returnTo === '/' ? 'ใช้บัญชี LINE เพื่อดูนัดหมายของคุณ' : 'ใช้บัญชี LINE เพื่อเปิดนัดหมายที่ผู้จัดแชร์ให้คุณ'}</p>
+              <p>{isHomePath(screen.returnTo) || screen.returnTo === '/events/new' ? 'ใช้บัญชี LINE เพื่อดูนัดหมายของคุณ' : 'ใช้บัญชี LINE เพื่อเปิดนัดหมายที่ผู้จัดแชร์ให้คุณ'}</p>
               <button type="button" onClick={() => void signIn(screen.returnTo)}>เข้าสู่ระบบด้วย LINE</button>
             </>
           )}

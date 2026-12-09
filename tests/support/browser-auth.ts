@@ -1,7 +1,7 @@
 import { test as base } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createApp } from '../../src/server/worker.ts';
-import { seedBrowserEvents } from './browser-events';
+import { seedBrowserEvents, seedHomeEvents } from './browser-events';
 import { openDisposableD1 } from './disposable-d1';
 import { createMockLineIdentityVerifier } from './mock-line-identity';
 
@@ -9,6 +9,7 @@ type LineBrowser = {
   mode: (mode: 'external' | 'in-client' | 'deny-once' | 'init-failure') => Promise<void>;
   bootstraps: unknown[];
   expireSession: () => Promise<void>;
+  seedMyEvents: () => Promise<void>;
   failVerificationOnce: boolean;
   invalidCredentialOnce: boolean;
   unsafeReturnFromApi?: string;
@@ -32,6 +33,7 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         await page.addInitScript((value) => sessionStorage.setItem('test-liff-mode', value), mode);
       },
       bootstraps: [],
+      seedMyEvents: () => seedHomeEvents(authDb.db),
       expireSession: async () => {
         const cookie = (await page.context().cookies()).find(({ name }) => name === 'gathering_session');
         if (!cookie) throw new Error('Expected a session before expiring it');
@@ -58,7 +60,7 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         return verifier.verifyIdToken(idToken);
       },
     }));
-    await page.context().route(/\/api\/(?:auth\/(?:line|logout)$|me$|events\/)/, async (route) => {
+    await page.context().route(/\/api\/(?:auth\/(?:line|logout)$|me$|events(?:[/?]|$))/, async (route) => {
       const request = route.request();
       const origin = new URL(request.url()).origin;
       const isBootstrap = new URL(request.url()).pathname === '/api/auth/line';

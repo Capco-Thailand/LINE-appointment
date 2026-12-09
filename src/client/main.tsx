@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { AccessGate } from './access-gate.tsx';
 import { unavailableInvitePath } from '../shared/return-to.ts';
 import { EventAccess, UnavailableEvent } from './event-access.tsx';
+import { MyEvents, NewEventEntry } from './my-events.tsx';
 import './styles.css';
 
 const container = document.querySelector('#root');
@@ -16,6 +17,8 @@ createRoot(container).render(
         <BrowserRouter>
           <main className="access-shell">
             <Routes>
+              <Route path="/" element={<MyEvents refreshSession={refreshSession} />} />
+              <Route path="/events/new" element={<NewEventEntry />} />
               <Route path="/e/:segment" element={<EventAccess route="invitation" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment" element={<EventAccess route="event" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment/dashboard" element={<EventAccess route="dashboard" csrfToken={csrfToken} refreshSession={refreshSession} />} />

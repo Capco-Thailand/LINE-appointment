@@ -15,7 +15,7 @@ test('A03 replaces the invite URL with canonical access without an RSVP', async 
   await line.mode('in-client');
   await page.goto('/');
   await page.getByRole('button', { name: signIn, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน', exact: true })).toBeVisible();
 
   const resolutions: Response[] = [];
   page.on('response', (response) => {
@@ -41,6 +41,7 @@ test('A03 replaces the invite URL with canonical access without an RSVP', async 
   await expect(page.getByRole('heading', { name: event.title, exact: true })).toBeVisible();
   expect(line.bootstraps).toHaveLength(1);
   expect(logs.join('\n')).not.toContain(event.token);
+  await expect(page.getByRole('link', { name: home, exact: true })).toHaveAttribute('href', '/');
   await info.attach('Canonical reload without LINE bootstrap', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
@@ -107,7 +108,7 @@ for (const [scenario, path, privateTitle] of denied) {
         await mockup.close();
       }
       await recovery.click();
-      await expect(page.getByRole('heading', { name: 'Gathering', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน', exact: true })).toBeVisible();
     }
   });
 }
