@@ -21,3 +21,67 @@
 body {
   @apply bg-background font-sans leading-relaxed text-foreground;
 }
+
+.access-header {
+  background: #fff;
+  border-bottom: 1px solid #b7c2b9;
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.access-shell {
+  width: min(100%, 50rem);
+  margin-inline: auto;
+  padding: clamp(.875rem, 4vw, 1.75rem);
+}
+
+.access-header .access-shell {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: .5rem;
+}
+
+.access-panel {
+  display: grid;
+  gap: .85rem;
+  justify-items: start;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid #b7c2b9;
+  border-radius: .65rem;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.access-panel h1 {
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.access-panel button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: .5rem .85rem;
+  border-radius: .65rem;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.access-panel button:hover {
+  background: #174b34;
+}
+
+.access-panel button:focus-visible {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.access-notice {
+  padding: .7rem .85rem;
+  border-radius: .65rem;
+  background: #fff3d7;
+  color: #704711;
+}
