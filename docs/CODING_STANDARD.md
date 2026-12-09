@@ -11,7 +11,12 @@ Use Node.js 24 or 26 and npm 11. Install the pinned dependency tree with `npm ci
 - Put SPA modules under `src/client/` and Worker code under `src/server/`. Keep Worker bindings and credentials server-side.
 - Enable strict TypeScript and use the repository's ESLint configuration. Put public-boundary integration tests in `tests/`.
 - Copy `.dev.vars.example` to `.dev.vars` when local secrets are needed. Keep local secrets and Wrangler state untracked.
+- Define SQLite tables with Drizzle in `src/server/db/schema.ts`. Commit reviewed, ordered SQL in `migrations/` and store currency as nullable integer satang and timestamps as UTC epoch milliseconds.
 
 ## Local development and verification
 
 Run `npm run dev` for the SPA and Worker on the origin printed by Vite. `GET /api/health` confirms the Worker started. Use `npm run build`, `npm run lint`, and `npm run typecheck` before review. See the [testing guide](TESTING_STANDARD.md) for targeted checks.
+
+## Local D1
+
+Run `npm run d1:migrate` followed by `npm run d1:seed` to set up the local `DB` binding. Both commands target Wrangler's local state and can be rerun. The configured database ID is a local placeholder. To prepare a schema change, update the Drizzle schema, run `npm run d1:generate -- --name <change>`, review the generated SQL, and verify with `npm run test:d1`.
