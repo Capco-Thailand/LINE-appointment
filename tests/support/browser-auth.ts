@@ -1,0 +1,66 @@
+import { test as base } from '@playwright/test';
+import { createApp } from '../../src/server/worker.ts';
+import { openDisposableD1 } from './disposable-d1';
+import { createMockLineIdentityVerifier } from './mock-line-identity';
+
+type LineBrowser = {
+  mode: (mode: 'external' | 'in-client' | 'deny-once' | 'init-failure') => Promise<void>;
+  bootstraps: unknown[];
+  failVerificationOnce: boolean;
+  invalidCredentialOnce: boolean;
+  unsafeReturnFromApi?: string;
+};
+
+export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnType<typeof openDisposableD1>> }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires a fixture dependency object.
+  authDb: [async ({}, use) => {
+    const connection = await openDisposableD1();
+    try {
+      await use(connection);
+    } finally {
+      await connection.dispose();
+    }
+  }, { scope: 'worker' }],
+
+  line: async ({ page, authDb }, use) => {
+    const line: LineBrowser = {
+      mode: async (mode) => {
+        await page.addInitScript((value) => sessionStorage.setItem('test-liff-mode', value), mode);
+      },
+      bootstraps: [],
+      failVerificationOnce: false,
+      invalidCredentialOnce: false,
+    };
+    const verifier = createMockLineIdentityVerifier('test');
+    const worker = createApp(() => ({
+      async verifyIdToken(idToken) {
+        if (line.failVerificationOnce) {
+          line.failVerificationOnce = false;
+          throw new Error('private-provider-detail');
+        }
+        if (line.invalidCredentialOnce) {
+          line.invalidCredentialOnce = false;
+          return null;
+        }
+        return verifier.verifyIdToken(idToken);
+      },
+    }));
+    await page.route('**/api/auth/line', async (route) => {
+      const request = route.request();
+      const origin = new URL(request.url()).origin;
+      line.bootstraps.push(request.postDataJSON());
+      const response = await worker.request(request.url(), {
+        method: request.method(),
+        headers: await request.allHeaders(),
+        body: request.postData(),
+      }, { DB: authDb.db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890' });
+      let body = await response.text();
+      if (line.unsafeReturnFromApi && response.ok) {
+        const { data } = JSON.parse(body);
+        body = JSON.stringify({ data: { ...data, returnTo: line.unsafeReturnFromApi } });
+      }
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body });
+    });
+    await use(line);
+  },
+});
