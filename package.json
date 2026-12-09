@@ -18,7 +18,9 @@
     "d1:generate": "drizzle-kit generate",
     "test:d1": "node --test tests/d1.test.mjs",
     "preview": "vite preview",
-    "test:routing": "playwright test"
+    "test:routing": "playwright test",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.1",

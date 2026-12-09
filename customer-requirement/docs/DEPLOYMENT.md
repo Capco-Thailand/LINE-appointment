@@ -48,7 +48,7 @@ Local D1 binding must also be explicitly configured with a safe local ID and loc
 Use `.dev.vars.example` with placeholders, `.dev.vars` ignored. Real credentials only via approved secret stores. No production data in preview.
 
 ## Local workflow (after scaffold)
-Install pinned Node/npm and dependencies; `npm ci`, `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run test:integration`, `npm run build`, `npm run test:e2e`. Generate migrations using pinned Drizzle Kit (script `npm run db:generate` proposed), review SQL, `npx wrangler d1 migrations apply DB --local` after confirming binding. Run synthetic seed script locally. Never use --remote for local checks.
+Install pinned Node/npm and dependencies with `npm ci`. Run `npm run dev` to start the app, `npm run check` for the local quality gate, and `npm run test:routing` after installing Chromium with `npx playwright install chromium`. Generate and review migrations with `npm run d1:generate -- --name <change>`, then apply them with `npm run d1:migrate` and load synthetic records with `npm run d1:seed`.
 
 ## CI and promotion
 PR: npm ci, lint, typecheck, unit + D1 integration tests, build, targeted e2e. Feature previews use disposable test bindings or disabled data access. develop: approved staging migration then Workers Builds deployment, smoke/UAT. main: reviewed release, explicit human approval, verify target account/DB IDs, recoverable bookmark, compatible migration, deploy immutable build, smoke/monitor. Configure Workers Builds so production auto-deploy cannot race migration or bypass approval; use controlled release command if necessary. No migration from preview or app request.
@@ -69,6 +69,12 @@ Use the configured Vite/Wrangler build path, not unverified command assumptions.
 - [ ] Set env-specific secrets, vars and CI credentials; check production isolation.
 - [ ] Migrations and fixtures in staging; execute POC and all release gates.
 - [ ] Privacy notice, retention/delete, data location, RPO/RTO and incident owner approved.
+
+## Pending staging evidence
+
+- [ ] D01 isolation. Confirm the staging Worker and preview bind only to the staging D1 database and use the staging LINE channel, credentials, and approved origin.
+- [ ] D02 real LIFF. Verify sign-in, return to an intended event, and share behavior on LINE devices and external browsers against the staging HTTPS endpoint.
+- [ ] D02 remote D1. Verify race, fault rollback, revision, and load scenarios on isolated staging D1 with synthetic records.
 
 ## Monitoring / cost
 Workers Observability: errors, latency, CPU, D1 rows read/written/storage, quota; avoid request bodies, token paths, PII. Alert thresholds and recipients to approve. PRD baseline free dev, Workers Paid $5/month production estimate (about ฿170 at assumed 34 THB/USD), D1 within included quota; no guarantee, exclude overage/tax/domain/LINE costs. Check current pricing and D1 limits before rollout. Track high fan-out price update capacity and index efficiency. No R2/KV/Queues/DO/cron in MVP.
