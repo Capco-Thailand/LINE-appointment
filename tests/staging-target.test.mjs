@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { createTestHarness, unstable_readConfig } from 'wrangler';
 import { stagingCommand, stagingEnvironment } from '../scripts/staging.mjs';
 
 const target = {
@@ -62,4 +66,25 @@ test('rejects environment overrides before Wrangler can retarget a command', () 
   for (const [key, value] of Object.entries(overrides)) {
     assert.throws(() => stagingEnvironment({ [key]: value }, target.accountId), /Staging/);
   }
+});
+
+test('the staging Worker runtime accepts fail-closed redirects for LINE verification', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'gathering-line-runtime-'));
+  const main = join(directory, 'worker.mjs');
+  await writeFile(main, `export default { fetch() {
+    const request = new Request('https://api.line.me/oauth2/v2.1/verify', { redirect: 'error' });
+    return new Response(request.redirect);
+  } };`);
+  const { compatibility_date, compatibility_flags } = unstable_readConfig({ config: 'wrangler.jsonc', env: 'staging' });
+  const harness = createTestHarness({ workers: [{ config: { name: 'line-runtime-test', main, compatibility_date, compatibility_flags } }] });
+  t.after(async () => {
+    await harness.close();
+    await unlink(main);
+    await rmdir(directory);
+  });
+
+  await harness.listen();
+  const response = await harness.fetch('/');
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'error');
 });
