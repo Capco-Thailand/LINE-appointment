@@ -1,6 +1,7 @@
 import { test as base } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createApp } from '../../src/server/worker.ts';
+import { seedBrowserEvents } from './browser-events';
 import { openDisposableD1 } from './disposable-d1';
 import { createMockLineIdentityVerifier } from './mock-line-identity';
 
@@ -18,6 +19,7 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
   authDb: [async ({}, use) => {
     const connection = await openDisposableD1();
     try {
+      await seedBrowserEvents(connection.db);
       await use(connection);
     } finally {
       await connection.dispose();
@@ -56,7 +58,7 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         return verifier.verifyIdToken(idToken);
       },
     }));
-    await page.context().route(/\/api\/(?:auth\/(?:line|logout)|me)$/, async (route) => {
+    await page.context().route(/\/api\/(?:auth\/(?:line|logout)$|me$|events\/)/, async (route) => {
       const request = route.request();
       const origin = new URL(request.url()).origin;
       const isBootstrap = new URL(request.url()).pathname === '/api/auth/line';

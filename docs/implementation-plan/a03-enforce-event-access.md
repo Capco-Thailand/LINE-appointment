@@ -3,10 +3,13 @@ title: Enforce ownership and shared-link access
 type: feature
 ticket: a03-enforce-event-access
 created: '2026-12-09'
-status: draft
+status: in-review
 baseline_revision: 7b3774ef8ecabdf92474fff7320ee2a2f25ac6ca
 route: full
 route_source: manual
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 risk: high
 context:
   - docs/CODING_STANDARD.md
@@ -52,6 +55,8 @@ Keep the grant scoped to the resolved event and authenticated account. Record it
 
 The baseline includes A02 session validation and CSRF on `main`. The independent approval is recorded above. The intent and user-approved forwarded cancellation behavior remain the approved revision.
 
+Implement locally in the project worktree under `C:/Users/STPT/AppData/Local/Temp/gathering-a03-plan`. Read Foundation submodule documentation from the primary repository if the linked worktree has an empty submodule directory. Dependencies are being prepared in this worktree. Coordinate before launching dependency-based checks. Use disposable D1 and the controlled LINE browser fixture throughout verification.
+
 ## Code Map
 
 - The A02 session and mutation boundary owns actor derivation.
@@ -69,3 +74,19 @@ The baseline includes A02 session validation and CSRF on `main`. The independent
 ## Verification
 
 Run the focused A03 API and Chromium cases, `npm run check`, and `npm run test:routing`. Record the published cancellation and draft fixtures and archive the browser evidence.
+
+## Local verification — 2026-12-09
+
+Verification ran on the local changes over `7a90258` with disposable D1 and the controlled LINE fixture. The [API suite](../../tests/event-access.test.mjs) passed 4/4. `npm run test:routing` passed 29/29 in Chromium 159.0.8154.6, including all nine [A03 browser cases](../../tests/browser/event-access.spec.ts).
+
+- **AC-042 and cross-event isolation.** Worker requests for unrelated or missing events returned the same private, no-store 404 fields as the unimplemented dashboard route. Chromium showed the same Thai unavailable state for guessed event and dashboard paths. P03 needs to repeat AC-042 against its actual dashboard data route.
+- **Invitation access without an RSVP.** The authenticated GET returned only the canonical destination and left grants empty. The CSRF-protected POST accepted both a bodyless request and a zero-byte request stream. Concurrent and repeated POSTs stored one grant for the session account and invited event. No RSVP row was written. Chromium replaced the invite path, used the canonical route on reload, and confirmed browser Back skipped the invite.
+- **Draft and lifecycle restrictions.** The API fixture changed a published event to cancelled and a separate draft to cancelled without a publication timestamp. The published cancellation remained accessible to its grantee and resolved for a newly forwarded holder. The unpublished cancellation and draft remained private. A completed invitation resolved only for the owner or an existing grantee. The [browser fixtures](../../tests/support/browser-events.ts) cover separate active, published cancelled, draft, never-published cancelled, and unrelated events. Chromium showed the published cancellation as read-only and rendered generic Thai recovery for the rejected links, including malformed links.
+- **Actor and mutation boundaries.** Canonical role came from the stored organizer and the A02 session. Spoofed identity and event fields, cross-origin requests, and mismatched CSRF could not grant access. The cancellation response offered no write actions and the current Worker rejected representative event-edit and reopen requests without changing rows. O01 and O05 need to verify these authorization and lifecycle rules when their mutation routes are implemented.
+- **Token exposure.** The API suite checked canonical and grant responses, application logs, and the response to a forced D1 failure. Chromium checked the invite POST referrer, canonical reload response, and browser application logs. These surfaces omitted the raw invite token.
+
+The focused red runs identified the missing canonical and invite routes, rejected published-cancellation and completed-link access, rejection of a zero-byte request stream, the missing read-only resolver, and incorrect Chromium destinations for valid and malformed invitations. These cases passed after the fixes.
+
+The full [local Playwright report](../../playwright-report/index.html) was archived as `gathering-a03-browser-report-20261209.zip` with 37 screenshot attachments. The unavailable view and reviewed mockup were compared at 320 and 1280 px. Archive SHA-256 is `1B912FE7ECB1923EAB25CB7A22AB157300787F7863660B9F809246E37E4C2AAD`.
+
+Local lint, typecheck, and the production build passed. The fixture scan found no controlled LINE or A03 fixtures in the production Worker or SPA output. The local `npm run check` attempt reached the Node tests and timed out after 30 seconds in the Wrangler subprocesses used by the existing F02 and F04 suites (`spawnSync ... ETIMEDOUT`). The full shared gate is pending hosted Linux CI.

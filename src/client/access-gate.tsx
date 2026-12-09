@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { checkLineAccess, type LineAccess, signOut, startLineSignIn } from './line-access.ts';
 
 function updateLocation(access: LineAccess) {
@@ -7,7 +7,7 @@ function updateLocation(access: LineAccess) {
   }
 }
 
-export function AccessGate({ children }: { children: ReactNode }) {
+export function AccessGate({ children }: { children: (csrfToken: string, refreshSession: () => void) => ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [screen, setScreen] = useState<LineAccess | { kind: 'loading' }>({ kind: 'loading' });
   const [endingSession, setEndingSession] = useState(false);
@@ -25,6 +25,11 @@ export function AccessGate({ children }: { children: ReactNode }) {
     });
     return () => { active = false; };
   }, [attempt]);
+
+  const refreshSession = useCallback(() => {
+    setScreen({ kind: 'loading' });
+    setAttempt((current) => current + 1);
+  }, []);
 
   async function endSession(csrfToken: string) {
     setEndingSession(true);
@@ -47,7 +52,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
           </div>
         </header>
         {signOutFailed && <p className="access-shell" role="alert">ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
-        {children}
+        {children(screen.csrfToken, refreshSession)}
       </>
     );
   }
