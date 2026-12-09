@@ -1,13 +1,13 @@
 # Project progress and handoff
 
-Initialized 2026-12-08 from PRD v1.1. This documentation kit is complete; application implementation has not started. No repository, package, deployment, LINE channel, remote D1 or test result has been verified. All engineering tasks and acceptance criteria are NOT RUN.
+Initialized 2026-12-08 from PRD v1.1. The task log records verified implementation and deployment results.
 
 | Phase | Status | Evidence / blockers |
 |---|---|---|
 | Documentation | Ready for review | PRD preserved; supporting technical documents are proposed defaults |
-| P0 | Not started | Need local repository/toolchain; run local POC |
-| P1–P4 | Not started | Depend on P0 and relevant approved defaults |
-| P5 | Not started | Needs authorized staging/production resources, LINE credentials, UAT and release approval |
+| P0 | Verified | Foundation tickets F01–F05 merged into main |
+| P1–P4 | In progress | A01 LINE sign-in merged into main |
+| P5 | In progress | D01 Cloudflare staging is live. LINE console setup and real-device verification are pending |
 
 ## Current open items
 See docs/DECISIONS.md for pending choices: access grant/session details, mutation guard POC, preview contracts, configuration edge cases, limits, privacy/retention, RPO/RTO and actual domains. No real credentials belong in these files.
@@ -22,3 +22,9 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 - Decisions / deviations (approval reference if applicable):
 - Risks / blockers:
 - Next recommended task:
+
+### 2026-12-09 — D01 staging deployment
+
+- Applied three migrations to the dedicated APAC staging D1 database and confirmed none remain pending.
+- Deployed `gathering-staging` version `f5e58e4a-f7c7-4af0-8434-be937c69cae2`. Verified the staging binding, disabled preview URLs, HTTPS shell, event deep link and API responses.
+- The LINE Developers Console endpoint and scopes still need confirmation. Real-device sign-in is tracked in D02. [D01 verification](../docs/implementation-plan/d01-deploy-isolated-staging.md#verification)

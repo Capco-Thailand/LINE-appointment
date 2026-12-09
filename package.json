@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint src tests vite.config.ts drizzle.config.ts playwright.config.ts eslint.config.js",
+    "lint": "eslint src tests scripts vite.config.ts drizzle.config.ts playwright.config.ts eslint.config.js",
     "typecheck": "tsc --noEmit",
     "test:scaffold": "node --test tests/scaffold.test.mjs",
     "d1:migrate": "wrangler d1 migrations apply DB --local --config wrangler.jsonc",
@@ -20,7 +20,12 @@
     "preview": "vite preview",
     "test:routing": "playwright test",
     "test": "node --test \"tests/*.test.mjs\"",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "staging:build": "node scripts/staging.mjs build",
+    "staging:migrate": "node scripts/staging.mjs migrate",
+    "staging:migrations": "node scripts/staging.mjs migrations",
+    "staging:dry-run": "node scripts/staging.mjs dry-run",
+    "staging:deploy": "node scripts/staging.mjs deploy"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.1",

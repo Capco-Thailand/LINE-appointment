@@ -35,7 +35,7 @@ All tasks start unchecked. Dependencies are phase-ordered unless noted. AC refer
 - [ ] P05 — Thai accessibility/error/empty states, product analytics with minimization; FR coverage audit.
 
 ## P5 — Release gates
-- [ ] D01 — approved staging Worker/D1/LINE setup and isolated bindings; run migration/build/deploy; AC-048.
+- [ ] D01 — approved staging Worker/D1/LINE setup and isolated bindings; run migration/build/deploy; AC-048. Cloudflare deployment and smoke checks are verified. LINE console settings are pending. [D01 evidence](../docs/implementation-plan/d01-deploy-isolated-staging.md)
 - [ ] D02 — real LIFF/device test, remote D1 race/fault tests, high fan-out load test; AC-001/006/041/044/045/046/047/050.
 - [ ] D03 — security review, privacy notice, retention/data location decisions, cost/quotas, operational owner, RPO/RTO.
 - [ ] D04 — staging worker rollback and D1 restore drill, smoke checks; AC-049.
