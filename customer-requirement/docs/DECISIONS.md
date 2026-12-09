@@ -43,3 +43,6 @@ Source: PRD v1.1. Approved product decisions are not to be overwritten by agent 
 | Q-12 | If price changes while user already unpaid, whether to show reset notice on next visit? | Track revision regardless; propose notice for actually reset paid responses only. |
 
 Record decisions as append-only dated entries with rationale, evidence, owner approval and affected files; update PRD only on explicit approval of product requirement change. Technical docs are not evidence of POC success.
+## 2026-12-09 · Forwarded cancelled invitations
+
+The requester confirmed that a newly forwarded valid invitation to a previously published cancelled event opens the read-only cancellation view. Existing access is retained. Published, active invitations remain forwardable. Drafts and cancelled events that were never published remain ineligible for invitation access. A03 tests these cases before enabling the path.
