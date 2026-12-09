@@ -19,5 +19,25 @@
       "/api",
       "/api/*"
     ]
+  },
+  "env": {
+    "staging": {
+      "name": "gathering-staging",
+      "account_id": "c286c13e09a5b1f7388c9936e11dd0e8",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "APP_ORIGIN": "https://gathering-staging.gathering-line-c286c13e.workers.dev",
+        "LINE_CHANNEL_ID": "2013080807"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "gathering-db-staging",
+          "database_id": "0053ba50-ac35-4a1f-83dc-58168707c60c",
+          "migrations_dir": "./migrations"
+        }
+      ]
+    }
   }
 }
