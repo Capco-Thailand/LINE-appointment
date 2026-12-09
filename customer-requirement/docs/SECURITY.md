@@ -3,7 +3,7 @@
 PRD §§4,8.1,10,12,16.3–16.4,17.4. Threat model: forwarded link, forged LINE identity, cross-event/response access, CSRF, XSS, stale write, stolen session, accidental production binding or PII logs.
 
 ## Authentication
-Use LIFF SDK with `openid` and profile scopes as needed. Initialize, detect login, preserve relative path only (no open redirect). Client sends `liff.getIDToken()` over HTTPS to POST /api/auth/line. Server calls LINE `POST https://api.line.me/oauth2/v2.1/verify` with `id_token`, `client_id` configured channel ID; validate verified subject, audience/issuer/expiry per official docs and handle invalid token/network failure. No browser-provided profile used as trusted identity. Upsert by unique line_user_id, return internal ID and display fields. Do not store raw LINE ID token. Never log token, profile payload, or credentials.
+Use LIFF SDK with `openid` and profile scopes as needed. Initialize, detect login, and preserve only supported relative paths. The client sends `liff.getIDToken()` over HTTPS to `POST /api/auth/line`. The Worker validates it with LINE using the configured channel ID, then checks the verified subject, audience, issuer, and expiry. The Worker upserts the verified LINE subject and returns the public Gathering profile. Gathering uses the provider token for verification and keeps it out of application storage and logs. The official LIFF SDK manages its own credential cache in browser storage, as confirmed by the requester.
 
 ## Sessions and CSRF
 

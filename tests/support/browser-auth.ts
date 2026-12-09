@@ -56,7 +56,7 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         return verifier.verifyIdToken(idToken);
       },
     }));
-    await page.route(/\/api\/(?:auth\/(?:line|logout)|me)$/, async (route) => {
+    await page.context().route(/\/api\/(?:auth\/(?:line|logout)|me)$/, async (route) => {
       const request = route.request();
       const origin = new URL(request.url()).origin;
       const isBootstrap = new URL(request.url()).pathname === '/api/auth/line';

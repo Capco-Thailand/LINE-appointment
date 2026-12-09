@@ -32,5 +32,5 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 ### 2026-12-09 — A02 sessions and logout
 
 - Verified seven-day opaque sessions, reload, expiry, CSRF validation, logout, and rejection of revoked cookies. A populated disposable D1 database upgraded to migration `0003_authenticated_sessions.sql` and retained its existing user.
-- The 28 Node tests, lint, typecheck, build, and 16 Chromium scenarios passed. The browser run covered the Thai expiry screen at 320 px and preserved the event link during sign-in. [A02 verification](../docs/implementation-plan/a02-secure-authenticated-sessions.md#verification)
+- The 28 Node tests, lint, typecheck, build, and 20 Chromium scenarios passed. The browser run covered the Thai expiry screen at 320 px, recovered logout after another tab rotated the session, and preserved the event link during sign-in. [A02 verification](../docs/implementation-plan/a02-secure-authenticated-sessions.md#verification)
 - Staging deployment and real LINE device verification are pending.

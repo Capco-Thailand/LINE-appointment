@@ -51,3 +51,5 @@ The requester confirmed that O01 organizer draft saves require a title, date, an
 ## 2026-12-09 · P-03 session contract
 
 The independent reviewer approved the seven-day absolute expiry, HTTPS cookie policy, atomic session rotation, per-session CSRF derivation, and explicit Gathering sign-in after session loss. These choices support reload and logout across LINE and external browser sessions. See the [approved A02 plan and review](../../docs/implementation-plan/a02-secure-authenticated-sessions.md) and [security contract](SECURITY.md).
+
+The requester confirmed retaining the official LINE SDK's credential cache on 2026-12-09. Gathering uses the provider token for verification, keeps its own session token in the HttpOnly cookie, and stores only credential hashes in D1. Gathering logout revokes the Gathering session. A user can still have an active LINE login managed by the SDK.

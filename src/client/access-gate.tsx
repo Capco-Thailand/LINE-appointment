@@ -108,7 +108,11 @@ export function AccessGate({ children }: { children: ReactNode }) {
           )}
           {screen.kind === 'failed' && (
             <>
-              <p className="access-notice" role="alert">หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง</p>
+              <p className="access-notice" role="alert">
+                {screen.reopenLine
+                  ? 'หากยังเข้าสู่ระบบไม่ได้ ให้ปิดหน้านี้แล้วเปิดใหม่จาก LINE'
+                  : 'หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง'}
+              </p>
               <button type="button" onClick={retrySignIn}>ลองเข้าสู่ระบบอีกครั้ง</button>
             </>
           )}

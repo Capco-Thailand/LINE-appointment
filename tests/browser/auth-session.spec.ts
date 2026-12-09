@@ -14,6 +14,25 @@ async function screenshot(page: Page, info: TestInfo, label: string) {
   await info.attach(label, { body: await page.screenshot(), contentType: 'image/png' });
 }
 
+async function captureAccessState(page: Page, info: TestInfo, state: 'signed-out' | 'expired') {
+  const mockup = await page.context().newPage();
+  try {
+    await mockup.goto(new URL('../../design/page/access.html#' + state, import.meta.url).href);
+    for (const width of [1280, 320]) {
+      const viewport = { width, height: 700 };
+      await page.setViewportSize(viewport);
+      await mockup.setViewportSize(viewport);
+      await screenshot(page, info, `${state} at ${width} px`);
+      await info.attach(`Reviewed ${state} at ${width} px`, {
+        body: await mockup.locator('#' + state).screenshot(),
+        contentType: 'image/png',
+      });
+    }
+  } finally {
+    await mockup.close();
+  }
+}
+
 async function openEvent(page: Page) {
   await page.goto(destination);
   await signIn(page).click();
@@ -61,7 +80,7 @@ test('A02 logout clears the browser cookie and reload requires explicit sign-in 
   expect((await page.context().cookies()).some(({ name }) => name === 'gathering_session')).toBe(false);
   expect(await page.evaluate(() => sessionStorage.getItem('test-line-logged-in'))).toBe('true');
   expect(await page.evaluate((key) => sessionStorage.getItem(key), pendingKey)).toBeNull();
-  await screenshot(page, info, 'Signed out');
+  await captureAccessState(page, info, 'signed-out');
 
   const [rehydrated] = await Promise.all([
     page.waitForResponse((response) => response.url().endsWith('/api/me')),
@@ -77,6 +96,52 @@ test('A02 logout clears the browser cookie and reload requires explicit sign-in 
   await expect(page).toHaveURL((url) => !url.search && !url.hash);
   expect(line.bootstraps).toHaveLength(1);
 });
+
+for (const [session, heading] of [
+  ['active', 'ออกจากระบบแล้ว'], ['expired', expiredTitle], ['signed-out', signInLabel],
+] as const) {
+  test(`A02 logout refreshes stale CSRF once after another tab rotates the session (${session})`, async ({ page, line }, info) => {
+    const otherTab = await page.context().newPage();
+    try {
+      await otherTab.goto(destination);
+      await expect(signIn(otherTab)).toBeVisible();
+      await openEvent(page);
+      await signIn(otherTab).click();
+      await expect(event(otherTab)).toBeVisible();
+      expect(line.bootstraps).toHaveLength(2);
+
+      if (session !== 'active') {
+        await page.route('**/api/me', async (route) => {
+          if (session === 'expired') {
+            await line.expireSession();
+          } else {
+            await otherTab.getByRole('button', { name: logoutLabel, exact: true }).click();
+            await expect(otherTab.getByRole('heading', { name: 'ออกจากระบบแล้ว' })).toBeVisible();
+          }
+          await route.fallback();
+        });
+      }
+      const authResponses: Response[] = [];
+      page.on('response', (response) => {
+        if (/\/api\/(?:auth\/logout|me)$/.test(response.url())) authResponses.push(response);
+      });
+      await page.getByRole('button', { name: logoutLabel, exact: true }).click();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      expect(authResponses.map((response) => [new URL(response.url()).pathname, response.status()])).toEqual(
+        session === 'active'
+          ? [['/api/auth/logout', 403], ['/api/me', 200], ['/api/auth/logout', 204]]
+          : [['/api/auth/logout', 403], ['/api/me', 401]],
+      );
+      expect((await authResponses[0]?.json())?.error?.code).toBe('INVALID_CSRF');
+      const hasCookie = (await page.context().cookies()).some(({ name }) => name === 'gathering_session');
+      expect(hasCookie).toBe(session === 'expired');
+      expect(line.bootstraps).toHaveLength(2);
+      await screenshot(page, info, `Logout after session rotation (${session})`);
+    } finally {
+      await otherTab.close();
+    }
+  });
+}
 
 test('A02 observable session expiry shows the reviewed Thai recovery at 320 px and preserves the invitation', async ({ page, line }, info) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -97,18 +162,7 @@ test('A02 observable session expiry shows the reviewed Thai recovery at 320 px a
   await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
   await expect(retry).toHaveCSS('outline-style', 'solid');
-  await screenshot(page, info, 'Narrow session expiry');
-
-  const mockup = await page.context().newPage();
-  try {
-    await mockup.setViewportSize({ width: 320, height: 700 });
-    await mockup.goto(new URL('../../design/page/access.html#expired', import.meta.url).href);
-    await info.attach('Reviewed expiry mockup', {
-      body: await mockup.locator('#expired').screenshot(), contentType: 'image/png',
-    });
-  } finally {
-    await mockup.close();
-  }
+  await captureAccessState(page, info, 'expired');
 
   await retry.click();
   await expect(event(page)).toBeVisible();
