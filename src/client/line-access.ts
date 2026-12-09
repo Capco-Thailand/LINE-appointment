@@ -114,8 +114,8 @@ async function bootstrap(returnTo: string): Promise<LineAccess> {
   }
 }
 
-function returnToForLocation(pathname: string) {
-  const route = safeReturnTo(pathname);
+function returnToForLocation({ pathname, search }: URL) {
+  const route = safeReturnTo(pathname === '/' ? pathname + search : pathname);
   return route === '/' && (pathname === '/e' || pathname.startsWith('/e/')) ? unavailableInvitePath : route;
 }
 
@@ -124,7 +124,7 @@ export async function checkLineAccess(): Promise<LineAccess> {
   const callback = getLineCallback(url);
   const primaryState = url.searchParams.get('liff.state');
   const pendingRoute = callback ? pendingReturnTo() : undefined;
-  const returnTo = pendingRoute ?? returnToForLocation(url.pathname);
+  const returnTo = pendingRoute ?? returnToForLocation(url);
 
   try {
     // LIFF may finish its primary redirect before the app reads the session.
@@ -190,7 +190,7 @@ function postLogout(csrfToken: string) {
 
 export async function signOut(csrfToken: string): Promise<LineAccess | undefined> {
   try {
-    const returnTo = safeReturnTo(window.location.pathname);
+    const returnTo = returnToForLocation(new URL(window.location.href));
     let response = await postLogout(csrfToken);
     if (response.status === 403 && (await response.json()).error?.code === 'INVALID_CSRF') {
       response = await fetchCurrentSession();

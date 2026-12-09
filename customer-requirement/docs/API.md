@@ -38,6 +38,19 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 
 All paths are prefixed `/api`. The share GET is read-only. The share POST takes an empty body, uses the authenticated actor, and records any eligible grant. Canonical reads use event ownership or the persisted grant. Draft, never-published cancelled, invalid, and unavailable invitations return the generic 404. Previously published cancelled invitations can grant a read-only view. A completed event's invitation resolves for an existing owner or grantee. Canonical response data omits the invitation token.
 
+## My Events
+
+`GET /api/events` returns cards for the authenticated viewer. It defaults to `view=created` and `limit=20`.
+
+- `created` includes the viewer's owned events in every status, including drafts.
+- `joined` includes accessible events with the viewer's own saved RSVP. An invitation grant alone does not add an event to Joined.
+- `past` includes completed and cancelled events the viewer owns or can open through an existing grant. The views can overlap.
+
+Each card contains `id`, `canonicalPath`, `title`, `eventDateTime`, `locationName`, `restaurantName`, `effectiveStatus`, `goingCount`, `rsvpStatus`, and `isPaid`. The date uses ISO 8601 UTC or null. `goingCount` sums the guest counts of all GOING responses for that event, including each responder. `rsvpStatus` is the viewer's own saved status or null. `isPaid` is the viewer's boolean payment state for a GOING response when payment tracking is enabled, and null otherwise.
+
+Cards are sorted by event date descending, with undated events last and event ID ascending for ties. `limit` accepts integers from 1 to 50. Use the returned `data.nextCursor` unmodified in the same view for the next page. A null cursor marks the last page. Invalid or repeated list parameters return `400 INVALID_REQUEST`. All reads use the session identity and responses are private, no-store.
+
+
 ## DTO examples
 ```json
 {
