@@ -4,7 +4,7 @@ type: feature
 ticket: a03-enforce-event-access
 created: '2026-12-09'
 status: draft
-baseline_revision: 98746c3ffa667d6fffc30e35bc991d4fb47e1bd6
+baseline_revision: 7b3774ef8ecabdf92474fff7320ee2a2f25ac6ca
 route: full
 route_source: manual
 risk: high
@@ -50,7 +50,7 @@ Keep the grant scoped to the resolved event and authenticated account. Record it
 
 ## Readiness
 
-A02 session validation and CSRF must be available on `main` before implementation. The independent approval is recorded above. Keep the approved frozen intent intact when updating the integration base.
+The baseline includes A02 session validation and CSRF on `main`. The independent approval is recorded above. The intent and user-approved forwarded cancellation behavior remain the approved revision.
 
 ## Code Map
 
