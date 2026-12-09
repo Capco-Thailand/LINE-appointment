@@ -7,7 +7,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL: origin },
   webServer: {
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
+    command: 'npm run build -- --config tests/support/vite.config.ts && npm run preview -- --config tests/support/vite.config.ts --host 127.0.0.1 --port 4173 --strictPort',
     url: origin,
     timeout: 90_000,
   },

@@ -1,6 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../support/browser-auth';
 
-test('F03 AC-044 direct event link and reload render the event route', async ({ page }, testInfo) => {
+test('F03 AC-044 direct event link and reload render the event route', async ({ page, line }, testInfo) => {
+  await line.mode('in-client');
   const initial = await page.goto('/e/test-token');
   expect(initial?.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'กิจกรรม', exact: true })).toBeVisible();

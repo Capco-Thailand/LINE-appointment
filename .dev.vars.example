@@ -1,2 +1,4 @@
-# Copy to .dev.vars before adding a local Worker-only secret.
-# Keep real values in the untracked file.
+# Copy to .dev.vars and set values for the local Worker.
+# Use the exact origin printed by Vite, without a trailing slash.
+APP_ORIGIN=http://localhost:5173
+LINE_CHANNEL_ID=

@@ -1,37 +1,24 @@
 import { Hono } from 'hono';
+import { apiError, type ApiEnv } from './api.ts';
+import { lineLogin } from './auth/line-login.ts';
 
-const app = new Hono<{ Variables: { requestId: string } }>();
+export function createApp(verifierForChannel?: Parameters<typeof lineLogin>[0]) {
+  const app = new Hono<ApiEnv>();
 
-app.use('*', async (c, next) => {
-  const requestId = crypto.randomUUID();
-  c.set('requestId', requestId);
-  c.header('X-Request-ID', requestId);
-  c.header('Cache-Control', 'private, no-store');
-  await next();
-});
+  app.use('*', async (c, next) => {
+    const requestId = crypto.randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-ID', requestId);
+    c.header('Cache-Control', 'private, no-store');
+    await next();
+  });
 
-app.get('/api/health', (c) => c.json({ data: { status: 'ok' } }));
+  app.get('/api/health', (c) => c.json({ data: { status: 'ok' } }));
+  app.route('/api/auth', lineLogin(verifierForChannel));
+  app.notFound((c) => apiError(c, 404, 'NOT_FOUND', 'ไม่พบรายการที่ขอ'));
+  app.onError((_error, c) => apiError(c, 500, 'INTERNAL_ERROR', 'เกิดข้อผิดพลาด กรุณาลองอีกครั้ง'));
 
-app.notFound((c) =>
-  c.json({
-    error: {
-      code: 'NOT_FOUND',
-      message: 'ไม่พบรายการที่ขอ',
-      requestId: c.get('requestId'),
-      fields: {},
-    },
-  }, 404),
-);
+  return app;
+}
 
-app.onError((_error, c) =>
-  c.json({
-    error: {
-      code: 'INTERNAL_ERROR',
-      message: 'เกิดข้อผิดพลาด กรุณาลองอีกครั้ง',
-      requestId: c.get('requestId'),
-      fields: {},
-    },
-  }, 500),
-);
-
-export default app;
+export default createApp();
