@@ -5,6 +5,7 @@ test('F03 AC-044 direct event link and reload render the event route', async ({ 
   await line.mode('in-client');
   const initial = await page.goto('/e/test-token');
   expect(initial?.status()).toBe(200);
+  await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'กิจกรรม', exact: true })).toBeVisible();
 
   const reloaded = await page.reload();

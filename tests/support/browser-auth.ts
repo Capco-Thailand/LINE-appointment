@@ -1,4 +1,5 @@
 import { test as base } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { createApp } from '../../src/server/worker.ts';
 import { openDisposableD1 } from './disposable-d1';
 import { createMockLineIdentityVerifier } from './mock-line-identity';
@@ -6,6 +7,7 @@ import { createMockLineIdentityVerifier } from './mock-line-identity';
 type LineBrowser = {
   mode: (mode: 'external' | 'in-client' | 'deny-once' | 'init-failure') => Promise<void>;
   bootstraps: unknown[];
+  expireSession: () => Promise<void>;
   failVerificationOnce: boolean;
   invalidCredentialOnce: boolean;
   unsafeReturnFromApi?: string;
@@ -28,6 +30,15 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         await page.addInitScript((value) => sessionStorage.setItem('test-liff-mode', value), mode);
       },
       bootstraps: [],
+      expireSession: async () => {
+        const cookie = (await page.context().cookies()).find(({ name }) => name === 'gathering_session');
+        if (!cookie) throw new Error('Expected a session before expiring it');
+        const hash = createHash('sha256').update(cookie.value).digest('hex');
+        const now = Date.now();
+        const result = await authDb.db.prepare('UPDATE sessions SET created_at = ?, expires_at = ? WHERE token_hash = ?')
+          .bind(now - 7 * 24 * 60 * 60 * 1000, now, hash).run();
+        if (result.meta.changes !== 1) throw new Error('Expected one session to expire');
+      },
       failVerificationOnce: false,
       invalidCredentialOnce: false,
     };
@@ -45,17 +56,18 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
         return verifier.verifyIdToken(idToken);
       },
     }));
-    await page.route('**/api/auth/line', async (route) => {
+    await page.context().route(/\/api\/(?:auth\/(?:line|logout)|me)$/, async (route) => {
       const request = route.request();
       const origin = new URL(request.url()).origin;
-      line.bootstraps.push(request.postDataJSON());
+      const isBootstrap = new URL(request.url()).pathname === '/api/auth/line';
+      if (isBootstrap) line.bootstraps.push(request.postDataJSON());
       const response = await worker.request(request.url(), {
         method: request.method(),
         headers: await request.allHeaders(),
         body: request.postData(),
-      }, { DB: authDb.db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890' });
+      }, { DB: authDb.db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890', ALLOW_INSECURE_LOCAL_SESSION_COOKIE: 'true' });
       let body = await response.text();
-      if (line.unsafeReturnFromApi && response.ok) {
+      if (isBootstrap && line.unsafeReturnFromApi && response.ok) {
         const { data } = JSON.parse(body);
         body = JSON.stringify({ data: { ...data, returnTo: line.unsafeReturnFromApi } });
       }

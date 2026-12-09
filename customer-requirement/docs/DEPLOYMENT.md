@@ -1,6 +1,6 @@
 # Deployment and operations runbook
 
-Source PRD §17. Cloudflare Native selected; commands/templates are proposals to validate against installed versions/config, not instructions to execute remotely without approval. No resources exist as far as this kit can verify.
+Source PRD §17. Cloudflare Native selected. Validate deployment commands against the installed versions and obtain approval before operating on remote resources.
 
 ## Environment matrix
 | Item | Local | Staging | Production |
@@ -55,12 +55,27 @@ PR: npm ci, lint, typecheck, unit + D1 integration tests, build, targeted e2e. F
 
 Example commands (NOT executed; require approval and verified IDs):
 ```sh
-npx wrangler d1 migrations apply gathering-db-staging --remote --env staging
-npx wrangler deploy --env staging
 npx wrangler d1 migrations apply gathering-db-prod --remote --env production
 npx wrangler deploy --env production
 ```
 Use the configured Vite/Wrangler build path, not unverified command assumptions. Drizzle generates SQL, Wrangler applies; use expand/contract for compatibility. Validate staging DB migration against previous version. Restrict production secrets to protected release context; check GitHub plan permissions.
+
+### Gathering staging
+
+The staging Worker serves `https://gathering-staging.gathering-line-c286c13e.workers.dev/` with preview URLs disabled. Its `DB` binding uses `gathering-db-staging` (`0053ba50-ac35-4a1f-83dc-58168707c60c`). The staging LINE Login channel is `2013080807` and the LIFF ID is `2013080807-9wHLOL4P`. Set the LIFF Endpoint URL to the staging URL and enable `openid` and `profile` in the LINE Developers Console.
+
+Use the guarded commands from the repository root with a staging-authorized Wrangler session.
+
+```sh
+npm run staging:build
+npm run staging:dry-run
+npm run staging:migrations
+npm run staging:migrate
+npm run staging:migrations
+npm run staging:deploy
+```
+
+The build uses `CLOUDFLARE_ENV=staging` and embeds the staging LIFF ID. The migration commands use the source `staging` environment. Both require approval for remote operations because Wrangler can initialize the migration table when listing migrations. Deployment checks the flattened Vite configuration for the approved account, Worker, origin, D1 binding, LINE channel and preview settings. The guarded Wrangler commands ignore workspace `.env` files. Smoke-test the home and event URLs, `/api/health`, and an unknown API route after deployment.
 
 ## Provisioning checklist (approved owner only)
 - [ ] GitHub private repository, review policy, access owner.

@@ -1,34 +1,63 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { checkLineAccess, type LineAccess, startLineSignIn } from './line-access.ts';
+import { checkLineAccess, type LineAccess, signOut, startLineSignIn } from './line-access.ts';
+
+function updateLocation(access: LineAccess) {
+  if (access.kind === 'verified') {
+    window.history.replaceState(window.history.state, '', access.returnTo);
+  }
+}
 
 export function AccessGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [screen, setScreen] = useState<LineAccess | { kind: 'loading' }>({ kind: 'loading' });
-  const pending = useRef<{ attempt: number; result: Promise<LineAccess> } | null>(null);
+  const [endingSession, setEndingSession] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const pending = useRef<Promise<LineAccess> | null>(null);
 
   useEffect(() => {
-    if (pending.current?.attempt !== attempt) {
-      pending.current = { attempt, result: checkLineAccess() };
-    }
+    pending.current ??= checkLineAccess();
     let active = true;
-    void pending.current.result.then((result) => {
+    void pending.current.then((result) => {
       if (!active) return;
-      if (result.kind === 'verified') {
-        window.history.replaceState(window.history.state, '', result.returnTo);
-      }
+      pending.current = null;
+      updateLocation(result);
       setScreen(result);
     });
     return () => { active = false; };
   }, [attempt]);
 
-  if (screen.kind === 'verified') return children;
+  async function endSession(csrfToken: string) {
+    setEndingSession(true);
+    setSignOutFailed(false);
+    const result = await signOut(csrfToken);
+    if (result) setScreen(result);
+    else setSignOutFailed(true);
+    setEndingSession(false);
+  }
 
-  function signIn(returnTo: string, renew = false) {
+  if (screen.kind === 'verified') {
+    return (
+      <>
+        <header className="access-header">
+          <div className="access-shell session-toolbar">
+            <button type="button" className="session-logout" disabled={endingSession}
+              onClick={() => void endSession(screen.csrfToken)}>
+              {endingSession ? 'กำลังออกจากระบบ' : 'ออกจากระบบ'}
+            </button>
+          </div>
+        </header>
+        {signOutFailed && <p className="access-shell" role="alert">ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
+        {children}
+      </>
+    );
+  }
+
+  async function signIn(returnTo: string, renew = false) {
     setScreen({ kind: 'loading' });
-    try {
-      startLineSignIn(returnTo, renew);
-    } catch {
-      setScreen({ kind: 'failed' });
+    const result = await startLineSignIn(returnTo, renew);
+    if (result) {
+      updateLocation(result);
+      setScreen(result);
     }
   }
 
@@ -38,17 +67,19 @@ export function AccessGate({ children }: { children: ReactNode }) {
       window.location.replace(screen.retry.returnTo);
       return;
     }
-    if (screen.retry?.kind === 'login') {
-      signIn(screen.retry.returnTo, true);
+    if (screen.retry?.kind === 'sign-in') {
+      void signIn(screen.retry.returnTo, screen.retry.renew);
       return;
     }
     setScreen({ kind: 'loading' });
     setAttempt(attempt + 1);
   }
 
-  let title = 'กำลังเข้าสู่ระบบด้วย LINE';
+  let title = 'กำลังตรวจสอบการเข้าสู่ระบบ';
   if (screen.kind === 'sign-in') title = 'เข้าสู่ระบบด้วย LINE';
   if (screen.kind === 'failed') title = 'เข้าสู่ระบบไม่สำเร็จ';
+  if (screen.kind === 'expired') title = 'กรุณาเข้าสู่ระบบอีกครั้ง';
+  if (screen.kind === 'signed-out') title = 'ออกจากระบบแล้ว';
 
   return (
     <>
@@ -56,16 +87,32 @@ export function AccessGate({ children }: { children: ReactNode }) {
       <main className="access-shell">
         <section className="access-panel" aria-labelledby="access-title">
           <h1 id="access-title">{title}</h1>
-          {screen.kind === 'loading' && <p role="status">กำลังเชื่อมต่อกับ LINE</p>}
+          {screen.kind === 'loading' && <p role="status">กรุณารอสักครู่</p>}
           {screen.kind === 'sign-in' && (
             <>
               <p>{screen.returnTo === '/' ? 'ใช้บัญชี LINE เพื่อดูนัดหมายของคุณ' : 'ใช้บัญชี LINE เพื่อเปิดนัดหมายที่ผู้จัดแชร์ให้คุณ'}</p>
-              <button type="button" onClick={() => signIn(screen.returnTo)}>เข้าสู่ระบบด้วย LINE</button>
+              <button type="button" onClick={() => void signIn(screen.returnTo)}>เข้าสู่ระบบด้วย LINE</button>
+            </>
+          )}
+          {screen.kind === 'expired' && (
+            <>
+              <p className="access-notice" role="alert">เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ</p>
+              <button type="button" onClick={() => void signIn(screen.returnTo)}>เข้าสู่ระบบอีกครั้ง</button>
+            </>
+          )}
+          {screen.kind === 'signed-out' && (
+            <>
+              <p>เข้าสู่ระบบอีกครั้งเพื่อดูนัดหมายของคุณ</p>
+              <button type="button" onClick={() => void signIn(screen.returnTo)}>เข้าสู่ระบบด้วย LINE</button>
             </>
           )}
           {screen.kind === 'failed' && (
             <>
-              <p className="access-notice" role="alert">หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง</p>
+              <p className="access-notice" role="alert">
+                {screen.reopenLine
+                  ? 'หากยังเข้าสู่ระบบไม่ได้ ให้ปิดหน้านี้แล้วเปิดใหม่จาก LINE'
+                  : 'หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง'}
+              </p>
               <button type="button" onClick={retrySignIn}>ลองเข้าสู่ระบบอีกครั้ง</button>
             </>
           )}

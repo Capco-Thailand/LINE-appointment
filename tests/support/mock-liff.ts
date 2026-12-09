@@ -12,14 +12,14 @@ export default {
   async init({ liffId }: { liffId: string }) {
     if (liffId !== 'synthetic-liff-id') throw new Error('Expected synthetic LIFF configuration');
     const url = new URL(location.href);
+    if (mode() === 'init-failure' && !sessionStorage.getItem('test-init-failed')) {
+      sessionStorage.setItem('test-init-failed', 'true');
+      throw new Error('private-provider-detail');
+    }
     const primaryDestination = url.searchParams.get('liff.state');
     if (primaryDestination === '/e/synthetic-invite') {
       location.replace(primaryDestination);
       await new Promise<void>(() => {});
-    }
-    if (mode() === 'init-failure' && !sessionStorage.getItem('test-init-failed')) {
-      sessionStorage.setItem('test-init-failed', 'true');
-      throw new Error('private-provider-detail');
     }
     if (url.searchParams.has('error') && url.searchParams.has('liffOAuth2Error')) {
       throw new Error('access_denied: private-provider-detail');

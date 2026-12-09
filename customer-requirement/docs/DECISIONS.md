@@ -43,6 +43,17 @@ Source: PRD v1.1. Approved product decisions are not to be overwritten by agent 
 | Q-12 | If price changes while user already unpaid, whether to show reset notice on next visit? | Track revision regardless; propose notice for actually reset paid responses only. |
 
 Record decisions as append-only dated entries with rationale, evidence, owner approval and affected files; update PRD only on explicit approval of product requirement change. Technical docs are not evidence of POC success.
+
+### 2026-12-09 — Q-01 Draft save requirements
+
+The requester confirmed that O01 organizer draft saves require a title, date, and time. The decision applies to the draft form and its API validation. O04 creates duplicate drafts with the date and time cleared so the organizer supplies new values on save. O03 checks its publishing requirements when the organizer publishes. [O01 acceptance criteria](../../docs/tickets/o01-create-and-edit-event-drafts.md#acceptance-criteria)
+
+## 2026-12-09 · P-03 session contract
+
+The independent reviewer approved the seven-day absolute expiry, HTTPS cookie policy, atomic session rotation, per-session CSRF derivation, and explicit Gathering sign-in after session loss. These choices support reload and logout across LINE and external browser sessions. See the [approved A02 plan and review](../../docs/implementation-plan/a02-secure-authenticated-sessions.md) and [security contract](SECURITY.md).
+
+The requester confirmed retaining the official LINE SDK's credential cache on 2026-12-09. Gathering uses the provider token for verification, keeps its own session token in the HttpOnly cookie, and stores only credential hashes in D1. Gathering logout revokes the Gathering session. A user can still have an active LINE login managed by the SDK.
+
 ## 2026-12-09 · Forwarded cancelled invitations
 
 The requester confirmed that a newly forwarded valid invitation to a previously published cancelled event opens the read-only cancellation view. Existing access is retained. Published, active invitations remain forwardable. Drafts and cancelled events that were never published remain ineligible for invitation access. A03 tests these cases before enabling the path.

@@ -32,6 +32,7 @@ Set the owner from the authenticated session and apply the defaults in PRD §8.3
 - [ ] A new event shall default to DRAFT, with additional guests, food ordering and payment tracking enabled.
 - [ ] A new event shall have no response deadline or participant limit by default.
 - [ ] The API shall reject ownership changes and edits by users who do not own the event.
+- [ ] Saving a draft through the organizer form shall require a title, date, and time.
 - [ ] The form shall show field validation errors while preserving draft values for correction.
 
 ## Scope and out of scope
@@ -51,7 +52,7 @@ None planned.
 
 The requirements and UX handoff merged in [PR #16](https://github.com/Capco-Thailand/LINE-appointment/pull/16). Open product decisions remain implementation dependencies.
 
-Open question: Confirm Q-01 for required date/time at draft save. Confirm Q-04 and P-09 before enabling the affected post-response configuration changes.
+On 2026-12-09, the requester resolved Q-01. Organizer draft saves require a title, date, and time. O04 creates duplicates with the date and time cleared, and O03 validates its own publishing requirements. Confirm Q-04 and P-09 before enabling the affected post-response configuration changes.
 
 ## UX handoff references
 
