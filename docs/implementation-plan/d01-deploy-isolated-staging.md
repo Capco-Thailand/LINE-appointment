@@ -45,7 +45,9 @@ Use `CLOUDFLARE_ENV=staging` for the Vite build and inspect its resolved, flatte
 
 ## Readiness
 
-The requester selected Wrangler CLI for Cloudflare on December 9, 2026. Q-11 still requires approved staging targets, a LINE test configuration and HTTPS endpoint, budget confirmation, and an authorized Cloudflare credential. Any plan approval covers this procedure. External writes depend separately on the approved resource details. The read-only Wrangler identity check in this workspace found no authenticated Cloudflare session.
+On December 9, 2026, the requester authorized Wrangler CLI to create the Cloudflare resources needed for staging and supplied LINE Login channel `2013080807` and LIFF app `2013080807-9wHLOL4P`.
+
+Use the runbook names `gathering-staging` and `gathering-db-staging`, a staging `workers.dev` HTTPS endpoint, synthetic data, and disabled preview URLs. Keep the demo within the Workers Free plan limits. Record the account, database ID, and HTTPS origin after verifying the staging credential and provisioning the resources. Set the endpoint of the supplied LIFF app to the verified staging HTTPS origin and confirm the `openid` and `profile` scopes. The independent plan approval and F05 dependency are tracked in issue #10.
 
 ## Tasks & Acceptance
 
