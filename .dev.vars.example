@@ -1,0 +1,2 @@
+# Copy to .dev.vars before adding a local Worker-only secret.
+# Keep real values in the untracked file.
