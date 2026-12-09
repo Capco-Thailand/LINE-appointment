@@ -1,0 +1,61 @@
+---
+title: Provision and verify approved isolated staging
+type: feature
+ticket: d01-deploy-isolated-staging
+created: '2026-12-09'
+status: draft
+baseline_revision: 07068cb6c1053b8855289975708f1a4318470aaa
+route: full
+route_source: manual
+risk: high
+context:
+  - docs/CODING_STANDARD.md
+  - docs/TESTING_STANDARD.md
+  - foundation/docs/TESTING_STANDARD.md
+  - customer-requirement/docs/DEPLOYMENT.md
+  - customer-requirement/docs/DECISIONS.md
+  - customer-requirement/docs/SECURITY.md
+  - customer-requirement/docs/TEST_PLAN.md
+---
+
+**Ticket:** docs/tickets/d01-deploy-isolated-staging.md
+
+<frozen-after-approval reason="human-owned intent">
+
+## Intent
+
+Deploy the reviewed Worker to an approved HTTPS staging environment using Wrangler, with a dedicated D1 target, LINE test configuration, and credential scopes that cannot access production. Verify AC-048 by checking resolved build and deployed bindings and by rejecting unsafe inputs before external writes.
+
+## Boundaries & Constraints
+
+Use the pinned Wrangler CLI and the reviewed build. Obtain an owner-approved record for the staging Cloudflare account, Worker, D1 database, preview binding, LINE test channel, HTTPS endpoint, and plan or budget before any remote operation that creates resources or writes data. Verify the credential’s access scope using nonsecret metadata. Use a separate staging account if the available credential cannot be restricted away from production. Keep secrets in approved storage.
+
+Use `CLOUDFLARE_ENV=staging` for the Vite build and inspect its resolved, flattened Wrangler config. Deploy with that explicit checked config. Source migrations use the approved staging database and explicit Wrangler configuration and environment. Reject a missing, mismatched, default-local or production target before an external command. Use synthetic staging fixtures only.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Expected result |
+| --- | --- |
+| Approved non-production account, Worker, database, preview policy and LINE config | The checked build, named migration, and Worker deployment target only the staging environment. |
+| Missing, mismatched, local placeholder or production target | The guard fails before deployment, migration, or staging data writes. |
+| Preview or staging isolation checks | Resolved staging and preview bindings and the scoped credential provide no production access. Disable preview when isolated preview cannot be established. |
+| Successful approved deployment | Handover records nonsecret identifiers, exact commit and deployed version, migration evidence, and HTTPS smoke checks. |
+
+</frozen-after-approval>
+
+## Readiness
+
+The requester selected Wrangler CLI for Cloudflare on December 9, 2026. Q-11 still requires approved staging targets, a LINE test configuration and HTTPS endpoint, budget confirmation, and an authorized Cloudflare credential. Any plan approval covers this procedure. External writes depend separately on the approved resource details. The read-only Wrangler identity check in this workspace found no authenticated Cloudflare session.
+
+## Tasks & Acceptance
+
+1. For a local command-selection guard, write a focused test that supplies approved synthetic staging IDs and intentionally wrong or production-shaped IDs. Red is an incorrect allowed invocation or a missing guard. Green calls no remote command for every disallowed target.
+2. Configure the named staging environment from approved nonsecret identifiers. Build and dry-run the approved staging worker with Wrangler. Compare account, Worker, D1 and preview settings with the approved record before enabling remote commands.
+3. After explicit authorization, run Wrangler migrations against the named staging database and deploy the built Worker using the verified generated staging config. Verify migration status and the deployed bindings. Any mismatch stops subsequent writes.
+4. Record deployment and HTTPS smoke results for the shell route, deep link and API contract. Verify that the intended test LINE config is present without logging secrets. Leave D02 real-device results to D02.
+
+## Verification
+
+Run local isolation tests and application checks. Attach red and green guard results, sanitized dry-run and staging binding evidence, migration status and HTTPS smoke results after authorized deployment.
+
+[Cloudflare environments](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
