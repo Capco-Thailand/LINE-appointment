@@ -10,9 +10,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint src tests vite.config.ts eslint.config.js",
+    "lint": "eslint src tests vite.config.ts drizzle.config.ts eslint.config.js",
     "typecheck": "tsc --noEmit",
-    "test:scaffold": "node --test tests/scaffold.test.mjs"
+    "test:scaffold": "node --test tests/scaffold.test.mjs",
+    "d1:migrate": "wrangler d1 migrations apply DB --local --config wrangler.jsonc",
+    "d1:seed": "wrangler d1 execute DB --local --config wrangler.jsonc --file tests/fixtures/gathering.sql",
+    "d1:generate": "drizzle-kit generate",
+    "test:d1": "node --test tests/d1.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.1",
@@ -22,6 +26,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "drizzle-kit": "0.31.11",
     "eslint": "10.16.0",
     "globals": "17.15.0",
     "tailwindcss": "4.3.5",
@@ -32,6 +37,7 @@
   },
   "dependencies": {
     "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
     "hono": "5.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
