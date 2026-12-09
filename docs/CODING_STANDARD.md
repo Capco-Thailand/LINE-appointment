@@ -15,7 +15,7 @@ Use Node.js 24 or 26 and npm 11. Install the pinned dependency tree with `npm ci
 
 ## Local development and verification
 
-Run `npm run dev` for the SPA and Worker on the origin printed by Vite. `GET /api/health` confirms the Worker started. Use `npm run build`, `npm run lint`, and `npm run typecheck` before review. See the [testing guide](TESTING_STANDARD.md) for targeted checks.
+Run `npm run dev` for the SPA and Worker on the origin printed by Vite. `GET /api/health` confirms the Worker started. Run `npm run check` before review to run lint, typecheck, the Node test suite, and build. See the [testing guide](TESTING_STANDARD.md) for targeted checks.
 
 ## Local D1
 
