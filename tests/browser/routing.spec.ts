@@ -1,13 +1,16 @@
 import { expect } from '@playwright/test';
 import { test } from '../support/browser-auth';
+import { browserEvents } from '../support/browser-events';
 
 test('F03 AC-044 direct event link and reload render the event route', async ({ page, line }, testInfo) => {
   await line.mode('in-client');
-  const initial = await page.goto('/e/test-token');
+  const initial = await page.goto('/e/' + browserEvents.routing.token);
   expect(initial?.status()).toBe(200);
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'กิจกรรม', exact: true })).toBeVisible();
 
+  const canonical = '/events/' + browserEvents.routing.id;
+  await expect(page).toHaveURL((url) => url.pathname === canonical);
   const reloaded = await page.reload();
   expect(reloaded?.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'กิจกรรม', exact: true })).toBeVisible();

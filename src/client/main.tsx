@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { AccessGate } from './access-gate.tsx';
-import { cn } from '@/lib/utils';
+import { unavailableInvitePath } from '../shared/return-to.ts';
+import { EventAccess, UnavailableEvent } from './event-access.tsx';
 import './styles.css';
 
 const container = document.querySelector('#root');
@@ -11,14 +12,19 @@ if (!container) throw new Error('Gathering root element is missing');
 createRoot(container).render(
   <StrictMode>
     <AccessGate>
-      <BrowserRouter>
-        <main className={cn('mx-auto max-w-3xl px-4 py-8')}>
-          <Routes>
-            <Route path="/e/:token" element={<h1 className="text-3xl font-semibold">กิจกรรม</h1>} />
-            <Route path="*" element={<h1 className="text-3xl font-semibold">Gathering</h1>} />
-          </Routes>
-        </main>
-      </BrowserRouter>
+      {(csrfToken, refreshSession) => (
+        <BrowserRouter>
+          <main className="access-shell">
+            <Routes>
+              <Route path="/e/:segment" element={<EventAccess route="invitation" csrfToken={csrfToken} refreshSession={refreshSession} />} />
+              <Route path="/events/:segment" element={<EventAccess route="event" csrfToken={csrfToken} refreshSession={refreshSession} />} />
+              <Route path="/events/:segment/dashboard" element={<EventAccess route="dashboard" csrfToken={csrfToken} refreshSession={refreshSession} />} />
+              <Route path={unavailableInvitePath} element={<UnavailableEvent />} />
+              <Route path="*" element={<h1 className="text-3xl font-semibold">Gathering</h1>} />
+            </Routes>
+          </main>
+        </BrowserRouter>
+      )}
     </AccessGate>
   </StrictMode>,
 );

@@ -1,3 +1,15 @@
+export const unavailableInvitePath = '/invitation-unavailable';
+
+const invitePath = /^\/e\/[A-Za-z0-9_-]{1,256}$/;
+const eventPath = /^\/events\/[A-Za-z0-9_-]{1,256}$/;
+const dashboardPath = /^\/events\/[A-Za-z0-9_-]{1,256}\/dashboard$/;
+
+export function isCanonicalEventPath(value: unknown): value is string {
+  return typeof value === 'string' && eventPath.test(value);
+}
+
 export function safeReturnTo(value: unknown): string {
-  return typeof value === 'string' && /^\/e\/[A-Za-z0-9_-]{1,256}$/.test(value) ? value : '/';
+  if (value === unavailableInvitePath) return value;
+  return typeof value === 'string' && (invitePath.test(value) || eventPath.test(value) || dashboardPath.test(value))
+    ? value : '/';
 }

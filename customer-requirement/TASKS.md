@@ -11,8 +11,8 @@ All tasks start unchecked. Dependencies are phase-ordered unless noted. AC refer
 
 ## P1 — Identity and access (FR-001–002, FR-029)
 - [ ] A01 — LIFF initialization, external login redirect, server token verification; profile upsert; AC-001/002.
-- [ ] A02 — hashed opaque session, expiry/revocation, CSRF, logout, no token logs; auth failure UI. Implementation and local checks are complete. [A02 evidence](../docs/implementation-plan/a02-secure-authenticated-sessions.md#verification)
-- [ ] A03 — event ownership/access resolution, token handling and grants; no draft/foreign event leaks; AC-042.
+- [x] A02 — hashed opaque session, expiry/revocation, CSRF, logout, no token logs; auth failure UI. [Merged and deployed to staging](https://github.com/Capco-Thailand/LINE-appointment/issues/18)
+- [ ] A03 — event ownership/access resolution, token handling and grants; no draft/foreign event leaks; AC-042. [Implementation and verification](../docs/implementation-plan/a03-enforce-event-access.md#verification)
 - [ ] A04 — home Created/Joined/Past lists and create CTA for all authenticated users (not global roles).
 
 ## P2 — Organizer (FR-003–012, FR-026–028, FR-030)

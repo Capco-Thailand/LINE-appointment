@@ -1,5 +1,5 @@
 import liff from '@line/liff';
-import { safeReturnTo } from '../shared/return-to.ts';
+import { safeReturnTo, unavailableInvitePath } from '../shared/return-to.ts';
 
 type Retry = { kind: 'reload'; returnTo: string } | { kind: 'sign-in'; returnTo: string; renew?: boolean };
 
@@ -114,12 +114,17 @@ async function bootstrap(returnTo: string): Promise<LineAccess> {
   }
 }
 
+function returnToForLocation(pathname: string) {
+  const route = safeReturnTo(pathname);
+  return route === '/' && (pathname === '/e' || pathname.startsWith('/e/')) ? unavailableInvitePath : route;
+}
+
 export async function checkLineAccess(): Promise<LineAccess> {
   const url = new URL(window.location.href);
   const callback = getLineCallback(url);
   const primaryState = url.searchParams.get('liff.state');
   const pendingRoute = callback ? pendingReturnTo() : undefined;
-  const returnTo = pendingRoute ?? safeReturnTo(url.pathname);
+  const returnTo = pendingRoute ?? returnToForLocation(url.pathname);
 
   try {
     // LIFF may finish its primary redirect before the app reads the session.

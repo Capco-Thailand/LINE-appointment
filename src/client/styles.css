@@ -59,7 +59,8 @@ body {
   line-height: 1.35;
 }
 
-.access-panel button {
+.access-panel button,
+.access-panel .access-action {
   min-height: 44px;
   max-width: 100%;
   padding: .5rem .85rem;
@@ -70,11 +71,18 @@ body {
   cursor: pointer;
 }
 
-.access-panel button:hover {
+.access-panel .access-action {
+  display: inline-flex;
+  align-items: center;
+}
+
+.access-panel button:hover,
+.access-panel .access-action:hover {
   background: #174b34;
 }
 
 .access-panel button:focus-visible,
+.access-panel .access-action:focus-visible,
 .session-logout:focus-visible {
   outline: 3px solid #245ab5;
   outline-offset: 3px;
