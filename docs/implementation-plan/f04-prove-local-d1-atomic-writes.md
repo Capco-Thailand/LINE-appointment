@@ -89,4 +89,5 @@ Every before and after snapshot showed zero guard rows. The local results suppor
 ## Review Triage Log
 
 - The first rendezvous could release one requester a timer interval before the other. After review, AC-011 and all five AC-045 fixtures assert that both D1 batches were submitted before either settled.
+- A03 CI showed that independent Worker timers could still release the writes in different turns. These fixtures now launch two independent D1 batches in one test Worker request and retain the submission and durable-state assertions. Staging request concurrency remains part of D02.
 - The false pre-write guard originally compared only affected rows and global guards. Its final before and after check also compares every business table and the global guard rows and count.
