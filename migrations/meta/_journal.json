@@ -15,6 +15,13 @@
       "when": 1796787141412,
       "tag": "0001_order_event_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796789113735,
+      "tag": "0002_mutation_guards",
+      "breakpoints": true
     }
   ]
 }
