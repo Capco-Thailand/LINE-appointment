@@ -43,3 +43,7 @@ Source: PRD v1.1. Approved product decisions are not to be overwritten by agent 
 | Q-12 | If price changes while user already unpaid, whether to show reset notice on next visit? | Track revision regardless; propose notice for actually reset paid responses only. |
 
 Record decisions as append-only dated entries with rationale, evidence, owner approval and affected files; update PRD only on explicit approval of product requirement change. Technical docs are not evidence of POC success.
+
+### 2026-12-09 — Q-01 Draft save requirements
+
+The requester confirmed that O01 organizer draft saves require a title, date, and time. The decision applies to the draft form and its API validation. O04 creates duplicate drafts with the date and time cleared so the organizer supplies new values on save. O03 checks its publishing requirements when the organizer publishes. [O01 acceptance criteria](../../docs/tickets/o01-create-and-edit-event-drafts.md#acceptance-criteria)
