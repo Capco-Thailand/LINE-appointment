@@ -1,7 +1,9 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { test } from '../support/browser-auth';
+import { browserEvents } from '../support/browser-events';
 
-const destination = '/e/synthetic-invite';
+const destination = '/e/' + browserEvents.signIn.token;
+const canonical = '/events/' + browserEvents.signIn.id;
 const eventHeading = 'กิจกรรม';
 const signInTitle = 'เข้าสู่ระบบด้วย LINE';
 const recoveryTitle = 'เข้าสู่ระบบไม่สำเร็จ';
@@ -58,7 +60,7 @@ for (const intended of [destination, '/']) {
     ]);
     expect((await bootstrap.allHeaders()).referer ?? '').not.toContain(destination);
     await expect(page.getByRole('heading', { name: intended === '/' ? 'Gathering' : eventHeading, exact: true })).toBeVisible();
-    await expect(page).toHaveURL((url) => url.pathname === intended && !url.search && !url.hash);
+    await expect(page).toHaveURL((url) => url.pathname === (intended === '/' ? '/' : canonical) && !url.search && !url.hash);
     expect(line.bootstraps).toEqual([{ idToken: token, returnTo: intended }]);
     expect(await page.evaluate((key) => sessionStorage.getItem(key), returnKey)).toBeNull();
     await capture(page, info, 'External login destination');
@@ -151,7 +153,7 @@ test('A01 AC-001 retry after an invalid external credential restarts LINE login'
   await capture(page, info, 'Invalid credential recovery');
   await page.getByRole('button', { name: retryLabel }).click();
   await expect(page.getByRole('heading', { name: eventHeading, exact: true })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(destination + '$'));
+  await expect(page).toHaveURL((url) => url.pathname === canonical && !url.search && !url.hash);
   expect(line.bootstraps).toHaveLength(2);
 });
 
@@ -173,7 +175,7 @@ test('A01 AC-001 retry inside LINE reloads an invalid credential and offers expl
   await page.getByRole('button', { name: retryLabel }).click();
   await page.getByRole('button', { name: signInTitle }).click();
   await expect(page.getByRole('heading', { name: eventHeading, exact: true })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(destination + '$'));
+  await expect(page).toHaveURL((url) => url.pathname === canonical && !url.search && !url.hash);
   expect(line.bootstraps).toHaveLength(3);
 });
 

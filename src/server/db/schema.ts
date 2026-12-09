@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnySQLiteColumn, check, index, integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 
 const timestamps = () => ({
   createdAt: integer('created_at').notNull(),
@@ -66,6 +66,15 @@ export const events = sqliteTable('events', {
   check('events_food_ordering_boolean', sql`${table.enableFoodOrdering} IN (0, 1)`),
   check('events_payment_tracking_boolean', sql`${table.enablePaymentTracking} IN (0, 1)`),
   check('events_revision_nonnegative_integer', sql`typeof(${table.revision}) = 'integer' AND ${table.revision} >= 0`),
+]);
+
+export const eventAccess = sqliteTable('event_access', {
+  eventId: text('event_id').notNull().references(() => events.id),
+  userId: text('user_id').notNull().references(() => users.id),
+  grantedAt: integer('granted_at').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.eventId, table.userId] }),
+  index('event_access_user_event_idx').on(table.userId, table.eventId),
 ]);
 
 export const menuItems = sqliteTable('menu_items', {

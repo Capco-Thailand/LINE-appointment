@@ -1,7 +1,9 @@
 import { expect, type Page, type Response, type TestInfo } from '@playwright/test';
 import { test } from '../support/browser-auth';
+import { browserEvents } from '../support/browser-events';
 
-const destination = '/e/synthetic-invite';
+const destination = '/e/' + browserEvents.signIn.token;
+const canonical = '/events/' + browserEvents.signIn.id;
 const signInLabel = 'เข้าสู่ระบบด้วย LINE';
 const logoutLabel = 'ออกจากระบบ';
 const expiredTitle = 'กรุณาเข้าสู่ระบบอีกครั้ง';
@@ -37,7 +39,7 @@ async function openEvent(page: Page) {
   await page.goto(destination);
   await signIn(page).click();
   await expect(event(page)).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === destination && !url.search && !url.hash);
+  await expect(page).toHaveURL((url) => url.pathname === canonical && !url.search && !url.hash);
 }
 
 test('A02 verified sessions restore an invitation after reload without another LINE bootstrap', async ({ page, line }, info) => {
@@ -143,7 +145,7 @@ for (const [session, heading] of [
   });
 }
 
-test('A02 observable session expiry shows the reviewed Thai recovery at 320 px and preserves the invitation', async ({ page, line }, info) => {
+test('A02 observable session expiry shows the reviewed Thai recovery at 320 px and preserves the canonical event destination', async ({ page, line }, info) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await line.mode('external');
   await openEvent(page);
@@ -166,7 +168,7 @@ test('A02 observable session expiry shows the reviewed Thai recovery at 320 px a
 
   await retry.click();
   await expect(event(page)).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === destination && !url.search && !url.hash);
+  await expect(page).toHaveURL((url) => url.pathname === canonical && !url.search && !url.hash);
   expect(line.bootstraps).toHaveLength(2);
   await screenshot(page, info, 'Invitation after signing in again');
 });

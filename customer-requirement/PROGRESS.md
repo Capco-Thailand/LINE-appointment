@@ -6,7 +6,7 @@ Initialized 2026-12-08 from PRD v1.1. The task log records verified implementati
 |---|---|---|
 | Documentation | Ready for review | PRD preserved; supporting technical documents are proposed defaults |
 | P0 | Verified | Foundation tickets F01–F05 merged into main |
-| P1–P4 | In progress | A01 LINE sign-in merged into main. A02 sessions and logout passed local verification and are in review |
+| P1–P4 | In progress | A01 LINE sign-in and A02 sessions are on main and deployed to staging. A03 event access is in review |
 | P5 | In progress | D01 Cloudflare staging is live. LINE console setup and real-device verification are pending |
 
 ## Current open items
@@ -33,4 +33,10 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Verified seven-day opaque sessions, reload, expiry, CSRF validation, logout, and rejection of revoked cookies. A populated disposable D1 database upgraded to migration `0003_authenticated_sessions.sql` and retained its existing user.
 - The 28 Node tests, lint, typecheck, build, and 20 Chromium scenarios passed. The browser run covered the Thai expiry screen at 320 px, recovered logout after another tab rotated the session, and preserved the event link during sign-in. [A02 verification](../docs/implementation-plan/a02-secure-authenticated-sessions.md#verification)
-- Staging deployment and real LINE device verification are pending.
+- A02 was merged and deployed to staging. Real LINE device verification remains in D02. [Staging deployment](https://github.com/Capco-Thailand/LINE-appointment/issues/18)
+
+### 2026-12-09 — A03 event access
+
+- Implemented event-scoped invitation grants, a read-only invitation resolver, and canonical event authorization. Previously published cancelled events open in their read-only state.
+- Disposable D1 and controlled LINE Chromium tests cover owner and grantee access, generic 404s, draft privacy, invitation resolution without an RSVP, and token removal from the browser URL. [A03 verification](../docs/implementation-plan/a03-enforce-event-access.md#verification)
+- The Thai My Events plan is ready for A04 once A03 merges. [A04 issue](https://github.com/Capco-Thailand/LINE-appointment/issues/19)

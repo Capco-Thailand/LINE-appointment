@@ -15,8 +15,8 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | GET /me | A | Public user (id, displayName, pictureUrl) and csrfToken. Return 401 with `SESSION_EXPIRED` for a presented session that expired. |
 | GET /events | A | query view=created/joined/past, cursor, limit; event cards and own RSVP/payment only |
 | POST /events | A | EventInput; 201 DRAFT EventView, owner from session |
-| GET /events/share/:token | A | validate token, resolve canonical event ID; see access caveat below |
-| POST /events/share/:token/access | A | record grant, return EventView/id (proposed explicit mutation) |
+| GET /events/share/:token | A | resolve an eligible invitation to `eventId` and `canonicalPath` without changing grants |
+| POST /events/share/:token/access | A | apply the session and CSRF checks, record any eligible grant, and return `eventId` and `canonicalPath` |
 | GET /events/:id | V | EventView, effectiveStatus, viewerRole, revision, allowedActions |
 | PATCH /events/:id | O | partial EventInput + expectedRevision → EventView |
 | POST /events/:id/publish | O | expectedRevision → EventView and share URL |
@@ -36,7 +36,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | GET /events/:id/dashboard | V | overview, aggregates, participant rows, food and payments (if enabled) |
 | GET /events/:id/summary | V | query section=event/participants/food/payments; latest Thai copy text |
 
-All paths are prefixed `/api`. Share GET resolves without persisting a grant; it may return minimal event ID/availability to authenticated token holder, not dashboard/notes. POST records grant with CSRF; canonical access requires owner or grant. This extra endpoint avoids state changes on GET; confirm design in DECISIONS.md. Draft token unavailable; canceled unpublished draft is not externally accessible. Unknown/invalid token returns generic 404. Do not return share token to unrelated users; authorized viewers can share published link as PRD permits.
+All paths are prefixed `/api`. The share GET is read-only. The share POST takes an empty body, uses the authenticated actor, and records any eligible grant. Canonical reads use event ownership or the persisted grant. Draft, never-published cancelled, invalid, and unavailable invitations return the generic 404. Previously published cancelled invitations can grant a read-only view. A completed event's invitation resolves for an existing owner or grantee. Canonical response data omits the invitation token.
 
 ## DTO examples
 ```json

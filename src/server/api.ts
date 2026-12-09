@@ -15,3 +15,7 @@ export type ApiEnv = {
 export function apiError(c: Context<ApiEnv>, status: 400 | 401 | 403 | 404 | 413 | 500, code: string, message: string) {
   return c.json({ error: { code, message, requestId: c.get('requestId'), fields: {} } }, status);
 }
+
+export function notFound(c: Context<ApiEnv>) {
+  return apiError(c, 404, 'NOT_FOUND', 'ไม่พบรายการที่ขอ');
+}
