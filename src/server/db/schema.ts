@@ -103,3 +103,10 @@ export const foodOrders = sqliteTable('food_orders', {
   index('food_orders_menu_idx').on(table.menuItemId),
   check('food_orders_quantity_positive_integer', sql`typeof(${table.quantity}) = 'integer' AND ${table.quantity} > 0`),
 ]);
+
+export const mutationGuards = sqliteTable('mutation_guards', {
+  operationId: text('operation_id').primaryKey().notNull(),
+  ok: integer('ok').notNull(),
+}, (table) => [
+  check('mutation_guards_ok', sql`${table.ok} = 1`),
+]);
