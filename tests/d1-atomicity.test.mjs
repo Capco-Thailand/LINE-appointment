@@ -74,18 +74,17 @@ async function mutate(path, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(5_000),
   });
-  const result = { status: response.status, body: await response.json() };
-  if (body.race) result.submittedBeforeFirstSettlement = response.headers.get('x-d1-submissions-before-first-settlement');
-  return result;
+  return { status: response.status, body: await response.json() };
 }
 
 const responders = ['responder-a', 'responder-b'];
 
 async function submitConcurrently(eventId) {
-  const results = await Promise.all(responders.map((userId) => mutate('/rsvp', { eventId, userId, guests: 1, race: true })));
-  assert.deepEqual(results.map(({ submittedBeforeFirstSettlement }) => submittedBeforeFirstSettlement), ['2', '2'],
+  const { status, body } = await mutate('/rsvp-race', responders.map((userId) => ({ eventId, userId, guests: 1 })));
+  assert.equal(status, 200);
+  assert.equal(body.submittedBeforeFirstSettlement, 2,
     'Both RSVP batches must be submitted before either batch settles');
-  return results;
+  return body.results;
 }
 
 function assertCapacityOutcome(before, after, owners) {

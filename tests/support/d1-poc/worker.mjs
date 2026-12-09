@@ -42,20 +42,6 @@ async function guardedWrite(db, eventId, now, { select, bindings, writes, afterR
   }
 }
 
-const waitingRsvps = new Map();
-
-async function waitForRsvpPeer(eventId) {
-  const race = waitingRsvps.get(eventId) ?? { arrivals: 0, releaseAt: Date.now() + 150, submitted: 0 };
-  waitingRsvps.set(eventId, race);
-  race.arrivals += 1;
-
-  // Each request schedules its own timer for the same release time.
-  await new Promise((resolve) => setTimeout(resolve, Math.max(0, race.releaseAt - Date.now())));
-  waitingRsvps.delete(eventId);
-  if (race.arrivals !== 2) throw new Error('The concurrent RSVP request did not arrive');
-  return race;
-}
-
 async function addResponse(db, now, { eventId, userId, guests }, race) {
   await guardedWrite(db, eventId, now, {
     race,
@@ -136,6 +122,22 @@ const mutations = new Map([
   ['/payment', updatePayment],
 ]);
 
+async function runMutation(mutate, env, input, race) {
+  try {
+    const status = await mutate(env.DB, env.FIXTURE_NOW, input, race);
+    return { body: { ok: true }, status };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('CHECK constraint failed: mutation_guards_ok')) {
+      return { body: { error: 'conflict' }, status: 409 };
+    }
+    if (input.fault === 'after-writes' && message.includes('CHECK constraint failed: menu_items_price_nonnegative_integer')) {
+      return { body: { error: 'injected-constraint' }, status: 500 };
+    }
+    return { body: { error: 'write-failed' }, status: 500 };
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -151,28 +153,18 @@ export default {
       return Response.json(await calculateTotal(env.DB, url.searchParams.get('event'), url.searchParams.get('user')));
     }
 
+    if (request.method === 'POST' && url.pathname === '/rsvp-race') {
+      const inputs = await request.json();
+      const race = { submitted: 0 };
+      // Launch independent D1 batches before yielding to the runtime.
+      const results = await Promise.all(inputs.map((input) => runMutation(addResponse, env, input, race)));
+      return Response.json({ results, submittedBeforeFirstSettlement: race.submittedBeforeFirstSettlement });
+    }
+
     const mutate = mutations.get(url.pathname);
     if (request.method === 'POST' && mutate) {
-      const input = await request.json();
-      let race;
-      const reply = (body, status) => Response.json(body, {
-        status,
-        headers: race && { 'x-d1-submissions-before-first-settlement': String(race.submittedBeforeFirstSettlement) },
-      });
-      try {
-        if (url.pathname === '/rsvp' && input.race) race = await waitForRsvpPeer(input.eventId);
-        const status = await mutate(env.DB, env.FIXTURE_NOW, input, race);
-        return reply({ ok: true }, status);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : '';
-        if (message.includes('CHECK constraint failed: mutation_guards_ok')) {
-          return reply({ error: 'conflict' }, 409);
-        }
-        if (input.fault === 'after-writes' && message.includes('CHECK constraint failed: menu_items_price_nonnegative_integer')) {
-          return reply({ error: 'injected-constraint' }, 500);
-        }
-        return reply({ error: 'write-failed' }, 500);
-      }
+      const { body, status } = await runMutation(mutate, env, await request.json());
+      return Response.json(body, { status });
     }
 
     return Response.json({ error: 'not-found' }, { status: 404 });

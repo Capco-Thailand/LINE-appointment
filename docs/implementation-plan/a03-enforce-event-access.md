@@ -90,3 +90,5 @@ The focused red runs identified the missing canonical and invite routes, rejecte
 The full [local Playwright report](../../playwright-report/index.html) was archived as `gathering-a03-browser-report-20261209.zip` with 37 screenshot attachments. The unavailable view and reviewed mockup were compared at 320 and 1280 px. Archive SHA-256 is `1B912FE7ECB1923EAB25CB7A22AB157300787F7863660B9F809246E37E4C2AAD`.
 
 Local lint, typecheck, and the production build passed. The fixture scan found no controlled LINE or A03 fixtures in the production Worker or SPA output. The local `npm run check` attempt reached the Node tests and timed out after 30 seconds in the Wrangler subprocesses used by the existing F02 and F04 suites (`spawnSync ... ETIMEDOUT`). The full shared gate is pending hosted Linux CI.
+
+The first hosted run exposed timing dependence in the F04 race harness. Both independent D1 batches now start in the same test Worker turn. The focused F04 suite passed all 11 cases locally, including every last-seat race.
