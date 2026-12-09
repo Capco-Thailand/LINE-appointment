@@ -1,0 +1,18 @@
+{
+  "name": "gathering-d1-atomicity-test",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "FIXTURE_NOW": 1796778000000
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gathering-atomicity-proof",
+      "database_id": "00000000-0000-4000-8000-000000000004",
+      "migrations_dir": "../../../migrations"
+    }
+  ]
+}
