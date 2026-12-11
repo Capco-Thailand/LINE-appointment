@@ -7,6 +7,7 @@ export function createMockLineIdentityVerifier(environment: string | undefined):
 
   return {
     async verifyIdToken(idToken) {
+      if (idToken === 'synthetic-recipient-id-token') return { subject: 'synthetic-recipient', displayName: 'Synthetic Recipient' };
       if (idToken !== 'synthetic-line-id-token') return null;
       return { subject: 'synthetic-line-user', displayName: 'Synthetic LINE User' };
     },

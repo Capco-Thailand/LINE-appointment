@@ -5,12 +5,14 @@ import { bodyLimit } from 'hono/body-limit';
 import { apiError, notFound, type ApiEnv } from './api.ts';
 import { requireAuthenticatedMutation, requireSession } from './auth/session.ts';
 import { isEventView, type EventCardPage, type EventStatus, type EventView } from '../shared/my-events.ts';
-import { eventAccess, eventResponses, events, menuItems, mutationGuards } from './db/schema.ts';
-import { canonicalEventPath } from '../shared/return-to.ts';
+import { eventAccess, eventResponses, events, menuItems, mutationGuards, sessions } from './db/schema.ts';
+import { canonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
 import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, updateEventDraft } from './event-drafts.ts';
 import { idempotencyKeyFormat, invalidRequest, isRevision, limitEventBody, readEventInput, sha256 } from './event-input.ts';
 import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-restaurant.ts';
 import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
+
+import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
 const shareTokenFormat = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -324,26 +326,154 @@ async function listEvents(c: Context<ApiEnv>) {
   return c.json({ data });
 }
 
+const accessibleEventColumns = {
+  id: events.id,
+  organizerId: events.organizerId,
+  ...draftColumns,
+  ...restaurantColumns,
+  status: events.status,
+  revision: events.revision,
+  publishedAt: events.publishedAt,
+  shareToken: events.shareToken,
+};
+
 export function readAccessibleEvent(database: ApiEnv['Bindings']['DB'], eventId: string, actorId: string) {
   const db = drizzle(database);
-  return db.select({
-    id: events.id,
-    organizerId: events.organizerId,
-    ...draftColumns,
-    ...restaurantColumns,
+  return db.select(accessibleEventColumns)
+    .from(events).where(and(eq(events.id, eventId), canReadEvent(db, actorId))).get();
+}
+
+function existingInvitationPath(event: Pick<AccessibleEvent, 'status' | 'publishedAt' | 'shareToken'>) {
+  if (event.status === 'DRAFT' || event.publishedAt === null || event.shareToken === null) return;
+  const path = '/e/' + event.shareToken;
+  if (isInvitationPath(path)) return path;
+}
+
+function canonicalEventView(event: AccessibleEvent, actorId: string) {
+  const { organizerId, status, publishedAt, shareToken, ...details } = event;
+  if (status === 'DRAFT') return draftEventView(details);
+  const { id, title, description, revision, eventDatetime, responseDeadline,
+    restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } = details;
+  const organizer = organizerId === actorId;
+  const effective = effectiveStatus(status, responseDeadline, Date.now());
+  return {
+    id, title, description, revision, status,
+    eventDateTime: eventDateTimeIso(eventDatetime),
+    effectiveStatus: effective,
+    viewerRole: organizer ? 'organizer' : 'participant',
+    allowedActions: organizer && canManageRestaurantMenu(effective) ? ['manageRestaurantMenu'] : [],
+    canShare: existingInvitationPath({ status, publishedAt, shareToken }) !== undefined,
+    ...(organizer ? { restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } : {}),
+  };
+}
+
+async function publishEvent(c: Context<ApiEnv>) {
+  const body = await readEventInput(c);
+  if (!body || !isRevision(body.expectedRevision) || Object.keys(body).length !== 1) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+  const { expectedRevision } = body;
+  const id = c.req.param('id') ?? '';
+  const { user: { id: actorId }, tokenHash, csrfTokenHash, expiresAt } = c.get('session');
+  const db = drizzle(c.env.DB);
+  const writeTime = sql`round(unixepoch('subsec') * 1000)`;
+  const currentSession = db.select({ tokenHash: sessions.tokenHash }).from(sessions).where(and(
+    eq(sessions.tokenHash, tokenHash),
+    eq(sessions.userId, actorId),
+    eq(sessions.csrfTokenHash, csrfTokenHash),
+    isNull(sessions.revokedAt),
+    gt(sessions.expiresAt, writeTime),
+  ));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const random = crypto.getRandomValues(new Uint8Array(24));
+    const shareToken = btoa(String.fromCharCode(...random)).replaceAll('+', '-').replaceAll('/', '_');
+    const occupied = db.select({ id: events.id }).from(events).where(eq(events.shareToken, shareToken));
+    const [published] = await db.update(events).set({
+      status: 'PUBLISHED',
+      shareToken,
+      publishedAt: writeTime,
+      updatedAt: writeTime,
+      revision: sql`${events.revision} + 1`,
+    }).where(and(
+      ownedDraft(id, actorId),
+      eq(events.revision, expectedRevision),
+      lt(events.revision, Number.MAX_SAFE_INTEGER),
+      publicationRequirements(db),
+      exists(currentSession),
+      notExists(occupied),
+    )).returning(accessibleEventColumns);
+    if (published) return c.json({ data: {
+      event: canonicalEventView(published, actorId),
+      invitationPath: '/e/' + shareToken,
+    } });
+
+    if (!(await currentSession.get())) {
+      return expiresAt <= Date.now()
+        ? apiError(c, 401, 'SESSION_EXPIRED', 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ')
+        : apiError(c, 401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
+    }
+    const rows = await draftSnapshot(db, id, actorId);
+    const draft = rows[0];
+    if (!draft) {
+      const current = await readAccessibleEvent(c.env.DB, id, actorId);
+      if (!current || current.organizerId !== actorId) return notFound(c);
+      if (current.revision !== expectedRevision) return staleOrganizerEdit(c);
+      return apiError(c, 409, 'INVALID_TRANSITION', 'นัดหมายนี้เผยแพร่แบบร่างไม่ได้');
+    }
+    if (draft.revision !== expectedRevision) return staleOrganizerEdit(c);
+    const fields = publicationFields(draft, rows.some(({ menuItem }) => menuItem !== null));
+    if (Object.keys(fields).length) {
+      return apiError(c, 422, 'PUBLISH_VALIDATION_FAILED', 'กรุณาตรวจสอบข้อมูลก่อนเผยแพร่', fields);
+    }
+    if (!(await occupied.get())) break;
+  }
+  return apiError(c, 500, 'INTERNAL_ERROR', 'เผยแพร่นัดหมายไม่สำเร็จ กรุณาลองอีกครั้ง');
+}
+
+function invitationEligibility(db: DrizzleD1Database, actorId: string) {
+  const published = isNotNull(events.publishedAt);
+  const grantsNewAccess = inArray(events.status, ['PUBLISHED', 'CLOSED', 'CANCELLED']);
+  return {
+    grant: and(published, grantsNewAccess),
+    resolve: and(published, or(grantsNewAccess, and(eq(events.status, 'COMPLETED'), canReadEvent(db, actorId)))),
+  };
+}
+
+async function shareEvent(c: Context<ApiEnv>) {
+  const db = drizzle(c.env.DB);
+  const actorId = c.get('session').user.id;
+  const event = await db.select({
     status: events.status,
-    revision: events.revision,
-  }).from(events).where(and(eq(events.id, eventId), canReadEvent(db, actorId))).get();
+    publishedAt: events.publishedAt,
+    shareToken: events.shareToken,
+    title: events.title,
+    eventDatetime: events.eventDatetime,
+    locationName: events.locationName,
+    locationUrl: events.locationUrl,
+    restaurantName: events.restaurantName,
+    restaurantMapUrl: events.restaurantMapUrl,
+    enableFoodOrdering: events.enableFoodOrdering,
+  }).from(events).where(and(
+    eq(events.id, c.req.param('id') ?? ''), canReadEvent(db, actorId), invitationEligibility(db, actorId).resolve,
+  )).get();
+  if (!event) return notFound(c);
+  const invitationPath = existingInvitationPath(event);
+  if (!invitationPath) return notFound(c);
+  return c.json({ data: {
+    invitationPath,
+    title: event.title,
+    eventDateTime: eventDateTimeIso(event.eventDatetime),
+    locationName: publicationLocation(event),
+  } });
 }
 
 function invitationQueries(db: DrizzleD1Database, token: string, actorId: string) {
-  const publishedInvite = and(eq(events.shareToken, token), isNotNull(events.publishedAt));
-  const grantsNewAccess = inArray(events.status, ['PUBLISHED', 'CLOSED', 'CANCELLED']);
-  const resolve = db.select({ id: events.id }).from(events).where(and(publishedInvite, or(
-    grantsNewAccess,
-    and(eq(events.status, 'COMPLETED'), or(eq(events.organizerId, actorId), hasEventGrant(db, actorId))),
-  )));
-  return { grantEligible: and(publishedInvite, grantsNewAccess), resolve };
+  const tokenMatches = eq(events.shareToken, token);
+  const { grant, resolve } = invitationEligibility(db, actorId);
+  return {
+    grantEligible: and(tokenMatches, grant),
+    resolve: db.select({ id: events.id }).from(events).where(and(tokenMatches, resolve)),
+  };
 }
 
 function invitationDestination(c: Context<ApiEnv>, event: { id: string } | undefined) {
@@ -360,47 +490,16 @@ const requireEmptyInviteBody = bodyLimit({ maxSize: 0, onError: rejectInviteBody
 export const eventRoutes = new Hono<ApiEnv>()
   .get('/', requireSession, listEvents)
   .post('/', requireAuthenticatedMutation, limitEventBody, createEventDraft)
-  .get('/:id', requireSession, async (c) => {
-    const actorId = c.get('session').user.id;
-    const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
-    if (!event) return notFound(c);
-    const { organizerId, status, ...details } = event;
-    if (status === 'DRAFT' && organizerId === actorId) return c.json({ data: draftEventView(details) });
-    const { id, title, description, revision, eventDatetime, responseDeadline,
-      restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } = details;
-    const organizer = organizerId === actorId;
-    const effective = effectiveStatus(status, responseDeadline, Date.now());
-    return c.json({ data: {
-      id, title, description, revision, status,
-      eventDateTime: eventDateTimeIso(eventDatetime),
-      effectiveStatus: effective,
-      viewerRole: organizer ? 'organizer' : 'participant',
-      allowedActions: organizer && canManageRestaurantMenu(effective) ? ['manageRestaurantMenu'] : [],
-      ...(organizer ? { restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } : {}),
-    } });
-  })
-  .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
-    const actorId = c.get('session').user.id;
-    const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
-    if (!event) return notFound(c);
-    if (event.organizerId !== actorId) return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
-    if (event.status !== 'DRAFT') return apiError(c, 409, 'INVALID_TRANSITION', 'นัดหมายนี้แก้ไขแบบร่างไม่ได้');
-    return updateEventDraft(c, event);
-  })
-  .patch('/:id/restaurant', requireAuthenticatedMutation, limitEventBody, updateRestaurant)
   .get('/share/:token', requireSession, async (c) => {
     const token = c.req.param('token');
-    if (!shareTokenFormat.test(token)) return notFound(c);
+    if (!isInvitationPath('/e/' + token)) return notFound(c);
     const { resolve } = invitationQueries(drizzle(c.env.DB), token, c.get('session').user.id);
     return invitationDestination(c, await resolve.get());
   })
-  .get('/:id/menu', requireSession, listEventMenu)
-  .post('/:id/menu', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
-  .patch('/:id/menu/:menuId', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
   .post('/share/:token/access', requireAuthenticatedMutation, requireEmptyInviteBody, async (c) => {
     if ((await c.req.arrayBuffer()).byteLength > 0) return rejectInviteBody(c);
     const token = c.req.param('token');
-    if (!shareTokenFormat.test(token)) return notFound(c);
+    if (!isInvitationPath('/e/' + token)) return notFound(c);
 
     const db = drizzle(c.env.DB);
     const actorId = c.get('session').user.id;
@@ -416,4 +515,24 @@ export const eventRoutes = new Hono<ApiEnv>()
     // Resolve in the same transaction so a concurrent status change cannot separate the decision from the grant.
     const [, [event]] = await db.batch([grant, resolve]);
     return invitationDestination(c, event);
-  });
+  })
+  .get('/:id', requireSession, async (c) => {
+    const actorId = c.get('session').user.id;
+    const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
+    return event ? c.json({ data: canonicalEventView(event, actorId) }) : notFound(c);
+  })
+  .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
+    const actorId = c.get('session').user.id;
+    const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
+    if (!event) return notFound(c);
+    if (event.organizerId !== actorId) return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
+    if (event.status !== 'DRAFT') return apiError(c, 409, 'INVALID_TRANSITION', 'นัดหมายนี้แก้ไขแบบร่างไม่ได้');
+    return updateEventDraft(c, event);
+  })
+  .patch('/:id/restaurant', requireAuthenticatedMutation, limitEventBody, updateRestaurant)
+  .get('/:id/preview', requireSession, previewEvent)
+  .post('/:id/publish', requireAuthenticatedMutation, limitEventBody, publishEvent)
+  .get('/:id/share', requireSession, shareEvent)
+  .get('/:id/menu', requireSession, listEventMenu)
+  .post('/:id/menu', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
+  .patch('/:id/menu/:menuId', requireAuthenticatedMutation, limitEventBody, changeEventMenu);
