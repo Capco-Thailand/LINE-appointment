@@ -1,0 +1,36 @@
+import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { apiError, type ApiEnv } from './api.ts';
+
+export const invalidRequest = 'คำขอไม่ถูกต้อง';
+
+export const limitEventBody = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) => apiError(c, 413, 'INVALID_REQUEST', invalidRequest),
+});
+
+export async function readEventInput(c: Context<ApiEnv>) {
+  if (c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return;
+  const body: unknown = await c.req.json().catch(() => null);
+  if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>;
+}
+
+export function isRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
+  try {
+    return Boolean(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export const idempotencyKeyFormat = /^[A-Za-z0-9_-]{1,128}$/;
+
+export async function sha256(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}

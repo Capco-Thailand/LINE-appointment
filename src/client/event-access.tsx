@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
-import { isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
+import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDraftForm } from './event-draft-form.tsx';
+import { EventMenuManager, isOrganizerMenu } from './event-menu-manager.tsx';
+import type { OrganizerMenu } from '../shared/event-menu.ts';
 
-type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit';
+type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu';
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft }
+  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft; canManageMenu: boolean }
+  | { kind: 'menu'; menu: OrganizerMenu }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
 
@@ -25,7 +28,7 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
         redirect: 'error',
         referrerPolicy: 'origin',
       })
-      : await fetch('/api/events/' + id + (route === 'dashboard' ? '/dashboard' : ''), {
+      : await fetch('/api/events/' + id + (route === 'dashboard' || route === 'menu' ? '/' + route : ''), {
         cache: 'no-store',
         redirect: 'error',
       });
@@ -37,6 +40,7 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
     if (route === 'invitation' && isCanonicalEventPath(data?.canonicalPath)) {
       return { kind: 'canonical', path: data.canonicalPath };
     }
+    if (route === 'menu') return isOrganizerMenu(data) ? { kind: 'menu', menu: data } : { kind: 'unavailable' };
     if ((route === 'event' || route === 'edit') && typeof data?.title === 'string' && typeof data.effectiveStatus === 'string') {
       const draft = isEventDraft(data) ? data : undefined;
       if (route === 'edit' && !draft) return { kind: 'unavailable' };
@@ -46,6 +50,8 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
         description: typeof data.description === 'string' ? data.description : null,
         status: data.effectiveStatus,
         draft,
+        canManageMenu: data.viewerRole === 'organizer' && Array.isArray(data.allowedActions)
+          && data.allowedActions.includes('manageRestaurantMenu'),
       };
     }
   } catch {
@@ -91,6 +97,10 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
   }
   if (result.kind === 'canonical') return <Navigate to={result.path} replace />;
   if (result.kind === 'unavailable') return <UnavailableEvent />;
+  if (result.kind === 'menu') return (
+    <EventMenuManager initialMenu={result.menu} eventPath={canonicalEventPath(segment)}
+      csrfToken={csrfToken} refreshSession={refreshSession} />
+  );
   if (result.kind === 'event') {
     if (route === 'edit' && result.draft) {
       return <EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} />;
@@ -103,10 +113,12 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
-        {result.draft ? (
+        {result.draft || result.canManageMenu ? (
           <div className="draft-actions">
-            <Link className="access-action" to={result.draft.canonicalPath + '/edit'}
-              state={{ homePath: state?.homePath }}>แก้ไขแบบร่าง</Link>
+            {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/edit'}
+              state={{ homePath: state?.homePath }}>แก้ไขแบบร่าง</Link>}
+            {result.canManageMenu && <Link className="home-action" to={canonicalEventPath(segment) + '/menu'}
+              state={{ homePath: state?.homePath }}>จัดการร้านอาหารและเมนู</Link>}
             <EventHomeLink secondary />
           </div>
         ) : <EventHomeLink />}

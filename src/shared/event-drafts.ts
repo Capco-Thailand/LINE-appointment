@@ -1,3 +1,5 @@
+import type { RestaurantDetails } from './event-menu.ts';
+
 export type EventDraftFields = {
   title: string;
   description: string | null;
@@ -13,14 +15,14 @@ export type EventDraftFields = {
   paymentInstructions: string | null;
 };
 
-export type EventDraft = EventDraftFields & {
+export type EventDraft = EventDraftFields & RestaurantDetails & {
   id: string;
   canonicalPath: string;
   status: 'DRAFT';
   effectiveStatus: 'DRAFT';
   viewerRole: 'organizer';
   revision: number;
-  allowedActions: ['edit'];
+  allowedActions: ['edit', 'manageRestaurantMenu'];
 };
 
 export function isEventDraft(value: unknown): value is EventDraft {

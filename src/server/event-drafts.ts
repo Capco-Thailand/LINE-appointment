@@ -1,11 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import type { EventDraft } from '../shared/event-drafts.ts';
 import { canonicalEventPath } from '../shared/return-to.ts';
 import { apiError, type ApiEnv } from './api.ts';
 import { events } from './db/schema.ts';
+import { idempotencyKeyFormat, invalidRequest, isHttpUrl, isRevision, readEventInput, sha256 } from './event-input.ts';
+import { restaurantColumns } from './event-restaurant.ts';
 
 export const draftColumns = {
   title: events.title,
@@ -22,7 +23,7 @@ export const draftColumns = {
   paymentInstructions: events.paymentInstructions,
 };
 
-const draftResponseColumns = { ...draftColumns, id: events.id, revision: events.revision };
+const draftResponseColumns = { ...draftColumns, ...restaurantColumns, id: events.id, revision: events.revision };
 
 type DraftInput = Partial<Pick<typeof events.$inferInsert, keyof typeof draftColumns>>;
 type DraftRow = Pick<typeof events.$inferSelect, keyof typeof draftResponseColumns>;
@@ -40,7 +41,7 @@ export function draftEventView({ eventDatetime, responseDeadline, ...draft }: Dr
     status: 'DRAFT',
     effectiveStatus: 'DRAFT',
     viewerRole: 'organizer',
-    allowedActions: ['edit'],
+    allowedActions: ['edit', 'manageRestaurantMenu'],
   };
 }
 
@@ -49,30 +50,13 @@ const countFields = ['maxParticipants', 'maxGuestsPerResponse'] as const;
 const flagFields = ['allowAdditionalGuests', 'enableFoodOrdering', 'enablePaymentTracking'] as const;
 const dateFields = { eventDateTime: 'eventDatetime', responseDeadline: 'responseDeadline' } as const;
 const draftKeys = new Set<string>(['title', 'locationUrl', ...textFields, ...countFields, ...flagFields, ...Object.keys(dateFields)]);
-const keyFormat = /^[A-Za-z0-9_-]{1,128}$/;
 const bangkokYear10000 = Date.parse('9999-12-31T17:00:00Z');
 const utcDateFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-const invalidRequest = 'คำขอไม่ถูกต้อง';
-
-export const limitDraftBody = bodyLimit({
-  maxSize: 64 * 1024,
-  onError: (c) => apiError(c, 413, 'INVALID_REQUEST', invalidRequest),
-});
-
 function utcDate(value: unknown) {
   if (typeof value !== 'string' || !utcDateFormat.test(value) || value.startsWith('0000')) return;
   const stamp = Date.parse(value);
   if (Number.isFinite(stamp) && stamp < bangkokYear10000
     && new Date(stamp).toISOString().slice(0, 19) === value.slice(0, 19)) return stamp;
-}
-
-function isHttpUrl(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
-  try {
-    return Boolean(new URL(value).hostname);
-  } catch {
-    return false;
-  }
 }
 
 function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, 'title' | 'eventDatetime'>) {
@@ -120,17 +104,6 @@ function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, '
   return { input, fields };
 }
 
-async function readDraftInput(c: Context<ApiEnv>) {
-  if (c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return;
-  const body: unknown = await c.req.json().catch(() => null);
-  if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>;
-}
-
-async function sha256(value: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 async function keyedDraftId(organizerId: string, key: string) {
   const hash = await sha256(JSON.stringify(['gathering:event-draft:create:v1', organizerId, key]));
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
@@ -138,8 +111,8 @@ async function keyedDraftId(organizerId: string, key: string) {
 
 export async function createEventDraft(c: Context<ApiEnv>) {
   const key = c.req.header('Idempotency-Key');
-  const body = await readDraftInput(c);
-  if ((key !== undefined && !keyFormat.test(key)) || !body || Object.keys(body).some((field) => !draftKeys.has(field))) {
+  const body = await readEventInput(c);
+  if ((key !== undefined && !idempotencyKeyFormat.test(key)) || !body || Object.keys(body).some((field) => !draftKeys.has(field))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }
   const { input, fields } = validateDraft(body);
@@ -178,11 +151,11 @@ export async function createEventDraft(c: Context<ApiEnv>) {
 }
 
 export async function updateEventDraft(c: Context<ApiEnv>, current: Pick<DraftRow, 'id' | 'title' | 'eventDatetime' | 'revision'>) {
-  const body = await readDraftInput(c);
+  const body = await readEventInput(c);
   if (!body) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
 
   const { expectedRevision, ...changes } = body;
-  if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0
+  if (!isRevision(expectedRevision)
     || Object.keys(changes).some((key) => !draftKeys.has(key))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }

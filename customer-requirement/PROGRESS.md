@@ -53,3 +53,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 - Implemented the Thai draft form and owner-only editing from My Events. The API uses the session account as organizer and checks DRAFT status and the expected revision in the update.
 - Draft saves require a title, date and time under Q-01. The form uses Bangkok time, preserves input on field errors, and supports reviewing local edits against the latest saved version after a conflict.
 - Disposable D1 and Chromium evidence covers draft defaults, session ownership, validation, retries, and concurrent edits. The two-minute event creation target still needs timed sessions with real users. [O01 verification](../docs/implementation-plan/o01-create-and-edit-event-drafts.md#verification)
+
+### 2026-12-11 — O02 restaurant and event menus
+
+- Added the Thai organizer page for event restaurant details and menu management. Blank prices stay unknown and free items show ฿0.00. Menu edits use event revisions and preserve orders when an item is disabled.
+- Verified ownership, cross-event rejection, effective deadlines, exact satang values, atomic rollback, and browser access with disposable D1 and Chromium. P01 still owns published price changes that affect payments. [O02 verification](../docs/implementation-plan/o02-manage-restaurant-and-menu.md#verification)
