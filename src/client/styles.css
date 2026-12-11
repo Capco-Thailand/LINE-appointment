@@ -309,3 +309,23 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.menu-back {
+  justify-self: start;
+}
+
+.menu-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.access-panel .menu-danger {
+  background: #942f2b;
+}
+
+.access-panel .menu-danger:hover {
+  background: #76211e;
+}

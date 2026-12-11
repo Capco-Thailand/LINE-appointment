@@ -25,9 +25,10 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /events/:id/reopen | O | expectedRevision + deadline (null/future) → PUBLISHED |
 | POST /events/:id/complete | O | expectedRevision, confirmUnpaid if warning → COMPLETED |
 | POST /events/:id/cancel | O | expectedRevision → CANCELLED |
-| GET /events/:id/menu | V | menu DTOs (active, selected historical inactive where needed) |
-| POST /events/:id/menu | O | MenuInput + expectedRevision → created menu |
-| PATCH /events/:id/menu/:menuId | O | partial MenuInput + expectedRevision + confirmReset if needed → updated item |
+| PATCH /events/:id/restaurant | O | Partial restaurant fields + expectedRevision → restaurant fields and new revision |
+| GET /events/:id/menu | V | Active items for participants. Organizers also see inactive items, restaurant details, and revision |
+| POST /events/:id/menu | O | MenuInput + expectedRevision → 201 item and new revision |
+| PATCH /events/:id/menu/:menuId | O | Partial MenuInput + expectedRevision → item and new revision |
 | POST /events/:id/menu/:menuId/preview | O | proposed patch + expectedRevision → reset impact/count (non-mutating, proposed) |
 | GET /events/:id/my-response | V/S | response or null; own totals/paymentRevision |
 | PUT /events/:id/my-response | V/S | ResponseInput + expectedRevision + confirmReset if needed → persisted response |
@@ -69,11 +70,21 @@ Draft input supports description, location name and HTTP(S) URL, response deadli
 
 PATCH requires the draft owner's current revision as `expectedRevision`. It validates the resulting title and timestamp, so an existing undated draft requires a timestamp on its next save. Owner, ID, status, share token, and other unknown fields are rejected. A successful edit returns the saved state with an incremented revision. Stale revisions or a change away from DRAFT return 409. Invalid field values return 422 with a map of field names to messages in `error.fields`.
 
-## Other DTO examples
+## Restaurant and menu management
+
 ```json
 {"name":"ข้าวผัด","description":null,"price":"80.00","isActive":true,"displayOrder":0,"expectedRevision":4}
 ```
-Menu price null distinct from "0.00". No hard-delete endpoint; disable instead. Menu IDs must match event. Price change preview returns `{expectedRevision,affectedPaidCount,requiresConfirmation}` and confirm recomputes; old revision → 409.
+
+Restaurant updates accept `restaurantName`, `restaurantAddress`, `restaurantMapUrl`, and `restaurantContact`. Fields accept null and map links must use HTTP(S). Restaurant and menu writes require the current event revision, the event owner, and status DRAFT or PUBLISHED before its response deadline. The event revision advances with each successful write.
+
+Menu reads order by `displayOrder` and then item ID. Omit `displayOrder` on create to append. If the next position exceeds the safe-integer range, supply an explicit order. Price uses decimal baht strings with at most two decimal places up to `"9999999999.99"`, or null for unknown. Responses return known prices with two decimal places. Set `isActive: false` to disable an item and preserve existing food orders. Menu IDs must belong to the event in the path.
+
+Menu POST supports the same optional `Idempotency-Key` format as draft creation. The key is scoped to the organizer and event. A retry still includes `expectedRevision`, but the server compares the original normalized input without the revision. An identical retry returns the current item and event revision with 200. Reusing the key with different input returns `409 IDEMPOTENCY_CONFLICT`.
+
+O02 returns `409 PRICE_AFFECTS_PAYMENT` when a changed price in a published event applies to an item already ordered by a GOING participant. P01 owns the proposed preview and atomic payment reset.
+
+## Other DTO examples
 ```json
 {"rsvpStatus":"GOING","guestCount":2,"foodOrders":[{"menuItemId":"uuid-example","quantity":2,"notes":null}],"expectedRevision":5,"confirmReset":false}
 ```

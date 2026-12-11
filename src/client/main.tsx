@@ -23,6 +23,7 @@ createRoot(container).render(
               <Route path="/e/:segment" element={<EventAccess route="invitation" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment" element={<EventAccess route="event" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment/edit" element={<EventAccess route="edit" csrfToken={csrfToken} refreshSession={refreshSession} />} />
+              <Route path="/events/:segment/menu" element={<EventAccess route="menu" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment/dashboard" element={<EventAccess route="dashboard" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path={unavailableInvitePath} element={<UnavailableEvent />} />
               <Route path="*" element={<h1 className="text-3xl font-semibold">Gathering</h1>} />
