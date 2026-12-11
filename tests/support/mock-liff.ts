@@ -1,3 +1,5 @@
+import { isInvitationPath } from '../../src/shared/return-to';
+
 let initialized = false;
 
 function requireInit() {
@@ -17,7 +19,7 @@ export default {
       throw new Error('private-provider-detail');
     }
     const primaryDestination = url.searchParams.get('liff.state');
-    if (primaryDestination === '/e/synthetic-invite') {
+    if (isInvitationPath(primaryDestination)) {
       location.replace(primaryDestination);
       await new Promise<void>(() => {});
     }
@@ -35,6 +37,12 @@ export default {
     return mode() === 'in-client';
   },
 
+  getLineVersion() {
+    requireInit();
+    const version = sessionStorage.getItem('test-line-version');
+    return version === 'unknown' || !this.isInClient() ? null : version ?? '10.11.0';
+  },
+
   isLoggedIn() {
     requireInit();
     return this.isInClient() || sessionStorage.getItem('test-line-logged-in') === 'true';
@@ -42,7 +50,22 @@ export default {
 
   getIDToken() {
     requireInit();
-    return this.isLoggedIn() ? 'synthetic-line-id-token' : null;
+    if (!this.isLoggedIn()) return null;
+    return sessionStorage.getItem('test-line-recipient') ? 'synthetic-recipient-id-token' : 'synthetic-line-id-token';
+  },
+
+  isApiAvailable(api: string) {
+    requireInit();
+    return api === 'shareTargetPicker' && sessionStorage.getItem('test-picker-mode') !== 'unavailable';
+  },
+
+  async shareTargetPicker(messages: unknown[]) {
+    requireInit();
+    const calls = JSON.parse(sessionStorage.getItem('test-picker-messages') || '[]');
+    sessionStorage.setItem('test-picker-messages', JSON.stringify([...calls, messages]));
+    const result = sessionStorage.getItem('test-picker-mode');
+    if (result === 'failed') throw new Error('private-provider-detail');
+    return result === 'cancelled' ? undefined : { status: 'success' };
   },
 
   logout() {

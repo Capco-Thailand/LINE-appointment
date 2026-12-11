@@ -1024,3 +1024,298 @@ test('O02 menu key guard handles competing same-key creates', { timeout: 8000 },
   assert.deepEqual(data.items, [first.data.item]);
   assert.equal(data.revision, 1);
 });
+
+test('O03 preview AC-004 guards draft ownership and reports missing fields from a read-only snapshot', async (t) => {
+  const { db, login, read } = await accessFixture(t);
+  const event = events.draft;
+  const owner = await login('owner');
+  const guest = await login('guest');
+  await db.prepare("UPDATE events SET title = ?, event_datetime = ?, restaurant_name = ? WHERE id = ?")
+    .bind(' \t\u00a0 ', 8_640_000_000_000_001, ' \n ', event.id).run();
+  await db.prepare('INSERT INTO event_access (event_id, user_id, granted_at) VALUES (?, ?, ?)').bind(event.id, users.guest, 1).run();
+  const snapshot = () => db.prepare('SELECT * FROM events WHERE id = ?').bind(event.id).first();
+  const before = await snapshot();
+
+  const preview = await read(event, owner, '/preview');
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get('cache-control'), 'private, no-store');
+  const raw = await preview.text();
+  assert.ok(!raw.includes(event.token));
+  const { data } = JSON.parse(raw);
+  assert.equal(data.revision, before.revision);
+  assert.equal(data.eventDateTime, null);
+  assert.deepEqual(data.activeMenu, []);
+  assert.deepEqual(Object.keys(data.fields).sort(), ['activeMenu', 'eventDateTime', 'restaurantName', 'title']);
+  assert.equal((await read(event, undefined, '/preview')).status, 401);
+  for (const [target, headers] of [[event, guest], [events.public, owner], [events.missing, owner]]) {
+    await assertPrivateNotFound(await read(target, headers, '/preview'));
+  }
+  assert.deepEqual(await snapshot(), before);
+});
+
+const publicationDate = '2027-01-09T11:30:00.000Z';
+
+function readEventRow(db, event) {
+  return db.prepare('SELECT * FROM events WHERE id = ?').bind(event.id).first();
+}
+
+function interceptPublication(db, beforeWrite) {
+  return {
+    prepare(query) {
+      const statement = db.prepare(query);
+      if (!query.startsWith('update "events" set ') || !query.includes('"published_at" =')) return statement;
+      return {
+        bind(...values) {
+          return {
+            async raw(...options) {
+              await beforeWrite();
+              return statement.bind(...values).raw(...options);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test('O03 publish AC-004 checks mutation authorization and leaves invalid or stale drafts unchanged', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const event = events.draft;
+  const owner = await login('owner');
+  const guest = await login('guest');
+  const publish = (headers, body, database) => organizerWrite(request, event, '/publish', headers, body, 'POST', database);
+  await db.prepare('UPDATE events SET title = ? WHERE id = ?').bind(' \t\u00a0 ', event.id).run();
+  await db.prepare('INSERT INTO menu_items (id, event_id, name, display_order, created_at, updated_at) VALUES (?, ?, ?, 0, 1, 1)')
+    .bind(crypto.randomUUID(), events.other.id, 'รายการของนัดอื่น').run();
+  const before = await readEventRow(db, event);
+  const input = { expectedRevision: before.revision };
+
+  for (const [headers, body, status] of [
+    [{ Origin: origin }, input, 401], [guest, input, 404], [{ ...owner, Origin: origin + '.invalid' }, input, 403],
+    [{ ...owner, 'X-CSRF-Token': '0'.repeat(64) }, input, 403],
+    [owner, { ...input, status: 'PUBLISHED' }, 400], [owner, { expectedRevision: '0' }, 400],
+  ]) {
+    const denied = await publish(headers, body);
+    assert.equal(denied.status, status);
+    assert.ok(!(await denied.text()).includes(event.token));
+    assert.deepEqual(await readEventRow(db, event), before);
+  }
+  const rejected = await publish(owner, input);
+  assert.equal(rejected.status, 422);
+  const raw = await rejected.text();
+  assert.ok(!raw.includes(event.token));
+  assert.equal(JSON.parse(raw).error.code, 'PUBLISH_VALIDATION_FAILED');
+  assert.deepEqual(Object.keys(JSON.parse(raw).error.fields).sort(), ['activeMenu', 'eventDateTime', 'restaurantName', 'title']);
+  assert.deepEqual(await readEventRow(db, event), before);
+
+  const changes = { title: 'นัดทบทวน', eventDateTime: publicationDate, expectedRevision: 0 };
+  assert.equal((await organizerWrite(request, event, '', owner, changes)).status, 200);
+  assert.equal((await organizerWrite(request, event, '/restaurant', owner,
+    { restaurantName: 'ร้านนัดทบทวน', expectedRevision: 1 })).status, 200);
+  const added = await organizerWrite(request, event, '/menu', owner, { name: 'ข้าวผัด', expectedRevision: 2 }, 'POST');
+  assert.equal(added.status, 201);
+  const { data: { item } } = await added.json();
+  const preview = (await (await read(event, owner, '/preview')).json()).data;
+  assert.deepEqual(preview.fields, {});
+  assert.deepEqual(preview.activeMenu.map(({ name }) => name), ['ข้าวผัด']);
+
+  let afterMenuEdit;
+  const beforeMenuWrite = interceptPublication(db, async () => {
+    assert.equal((await organizerWrite(request, event, '/menu/' + item.id, owner,
+      { isActive: false, expectedRevision: preview.revision })).status, 200);
+    afterMenuEdit = await readEventRow(db, event);
+  });
+  const stale = await publish(owner, { expectedRevision: preview.revision }, beforeMenuWrite);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).error.code, 'STALE_REVISION');
+  const current = await readEventRow(db, event);
+  assert.deepEqual(current, afterMenuEdit);
+  assert.equal(current.status, 'DRAFT');
+  assert.equal(current.share_token, event.token);
+  assert.equal(current.published_at, null);
+  assert.equal(current.revision, preview.revision + 1);
+
+  // Assert field and ownership predicates against changes at the actual write boundary.
+  await db.prepare('UPDATE menu_items SET is_active = 1 WHERE id = ?').bind(item.id).run();
+  const inactiveAtWrite = interceptPublication(db,
+    () => db.prepare('UPDATE menu_items SET is_active = 0 WHERE id = ?').bind(item.id).run());
+  const invalid = await publish(owner, { expectedRevision: current.revision }, inactiveAtWrite);
+  assert.equal(invalid.status, 422);
+  assert.deepEqual(Object.keys((await invalid.json()).error.fields), ['activeMenu']);
+  assert.deepEqual(await readEventRow(db, event), current);
+
+  await db.prepare('UPDATE menu_items SET is_active = 1 WHERE id = ?').bind(item.id).run();
+  const configAtWrite = interceptPublication(db, async () => {
+    assert.equal((await organizerWrite(request, event, '', owner,
+      { enableFoodOrdering: false, expectedRevision: current.revision })).status, 200);
+  });
+  const configConflict = await publish(owner, { expectedRevision: current.revision }, configAtWrite);
+  assert.equal(configConflict.status, 409);
+  assert.equal((await configConflict.json()).error.code, 'STALE_REVISION');
+  const currentConfig = await readEventRow(db, event);
+  const newOwnerAtWrite = interceptPublication(db,
+    () => db.prepare('UPDATE events SET organizer_id = ? WHERE id = ?').bind(users.guest, event.id).run());
+  await assertPrivateNotFound(await publish(owner, { expectedRevision: currentConfig.revision }, newOwnerAtWrite));
+  assert.deepEqual(await readEventRow(db, event), { ...currentConfig, organizer_id: users.guest });
+});
+
+test('O03 publish AC-005 issues a fresh unique invitation and serializes concurrent presses', { timeout: 8000 }, async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const owner = await login('owner');
+  const event = events.draft;
+  const publish = (revision, database) =>
+    organizerWrite(request, event, '/publish', owner, { expectedRevision: revision }, 'POST', database);
+  const saved = await organizerWrite(request, event, '', owner, {
+    locationName: 'โต๊ะริมหน้าต่าง', eventDateTime: publicationDate, enableFoodOrdering: false, expectedRevision: 0,
+  });
+  assert.equal(saved.status, 200);
+  const gate = Promise.withResolvers();
+  let arrivals = 0;
+  const racingDb = interceptPublication(db, async () => {
+    if (++arrivals === 2) gate.resolve();
+    await gate.promise;
+  });
+  const replies = await Promise.all([publish(1, racingDb), publish(1, racingDb)]);
+  assert.equal(arrivals, 2);
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 409]);
+  const winner = replies.find(({ status }) => status === 200);
+  const { data } = await winner.json();
+  assert.equal(winner.headers.get('cache-control'), 'private, no-store');
+  assert.equal(data.event.status, 'PUBLISHED');
+  assert.equal(data.event.revision, 2);
+  assert.match(data.invitationPath, /^\/e\/[A-Za-z0-9_-]{22,256}$/);
+  assert.ok(!data.invitationPath.includes(event.token));
+  const token = data.invitationPath.slice(3);
+  assert.ok(!JSON.stringify(data.event).includes(token));
+  const row = await readEventRow(db, event);
+  assert.equal(row.share_token, token);
+  assert.equal(row.revision, 2);
+  assert.ok(row.published_at >= row.created_at);
+  assert.equal(row.updated_at, row.published_at);
+  const loser = await replies.find(({ status }) => status === 409).text();
+  assert.ok(!loser.includes(token));
+  assert.deepEqual(await readEventRow(db, event), row);
+  const recovered = await read(event, owner, '/share');
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).data.invitationPath, data.invitationPath);
+  for (const response of [await read(event, owner), await request('/api/events', { headers: owner })]) {
+    assert.equal(response.status, 200);
+    assert.ok(!(await response.text()).includes(token));
+  }
+  await assertPrivateNotFound(await request('/api/events/share/' + event.token, { headers: owner }));
+});
+
+test('O03 publish AC-005 retries a uniqueness collision without changing another event', async (t) => {
+  const { db, login, request } = await accessFixture(t);
+  const event = events.draft;
+  const owner = await login('owner');
+  await db.prepare('UPDATE events SET event_datetime = ?, enable_food_ordering = 0 WHERE id = ?')
+    .bind(Date.parse(publicationDate), event.id).run();
+  const collision = Buffer.alloc(24, 17).toString('base64url');
+  await db.prepare('UPDATE events SET share_token = ? WHERE id = ?').bind(collision, events.public.id).run();
+  const legacyToken = Buffer.alloc(24, 18).toString('base64url');
+  await db.prepare('UPDATE events SET share_token = ? WHERE id = ?').bind(legacyToken, event.id).run();
+  const occupied = await readEventRow(db, events.public);
+  const before = await readEventRow(db, event);
+  const publish = () => organizerWrite(request, event, '/publish', owner, { expectedRevision: 0 }, 'POST');
+  const random = t.mock.method(crypto, 'getRandomValues', (bytes) => bytes.fill(17));
+  const exhausted = await publish();
+  assert.equal(exhausted.status, 500);
+  assert.ok(!((await exhausted.text()).includes(collision)));
+  assert.deepEqual(await readEventRow(db, event), before);
+  assert.deepEqual(await readEventRow(db, events.public), occupied);
+  random.mock.restore();
+  let attempts = 0;
+  t.mock.method(crypto, 'getRandomValues', (bytes) => bytes.fill(16 + ++attempts));
+  const published = await publish();
+  assert.equal(published.status, 200);
+  assert.equal(attempts, 3);
+  assert.equal((await published.json()).data.invitationPath, '/e/' + Buffer.alloc(24, 19).toString('base64url'));
+  assert.deepEqual(await readEventRow(db, events.public), occupied);
+});
+
+test('O03 share AC-006 requires established access and preserves A03 terminal invitation rules', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const owner = await login('owner');
+  const guest = await login('guest');
+  const outsider = await login('outsider');
+  const event = events.public;
+  const invite = '/api/events/share/' + event.token;
+  await db.prepare('UPDATE events SET event_datetime = ?, location_name = ?, payment_instructions = ? WHERE id = ?')
+    .bind(Date.parse(publicationDate), 'จุดนัดพบ', 'private-payment-fixture', event.id).run();
+  const share = (headers, target = event) => read(target, headers, '/share');
+  const before = await readEventRow(db, event);
+  const expected = { invitationPath: '/e/' + event.token, title: event.title, eventDateTime: publicationDate, locationName: 'จุดนัดพบ' };
+
+  assert.equal((await share()).status, 401);
+  await assertPrivateNotFound(await share(owner, events.draft));
+  await assertPrivateNotFound(await share(owner, events.missing));
+  await assertPrivateNotFound(await share(guest));
+  const ownerShare = await share(owner);
+  assert.equal(ownerShare.status, 200);
+  assert.equal(ownerShare.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual((await ownerShare.json()).data, expected);
+  assert.equal((await request(invite, { headers: guest })).status, 200);
+  await assertPrivateNotFound(await share(guest));
+  const grant = await request(invite + '/access', { headers: guest, method: 'POST' });
+  assert.equal(grant.status, 200);
+  assert.deepEqual((await grant.json()).data, { eventId: event.id, canonicalPath: '/events/' + event.id });
+  assert.deepEqual((await (await share(guest)).json()).data, expected);
+  const canonical = await read(event, guest);
+  assert.equal(canonical.status, 200);
+  assert.ok(!(await canonical.text()).includes(event.token));
+  await assertPrivateNotFound(await share(outsider));
+  assert.deepEqual(await readEventRow(db, event), before);
+
+  for (const status of ['CANCELLED', 'COMPLETED']) {
+    await db.prepare('UPDATE events SET status = ? WHERE id = ?').bind(status, event.id).run();
+    assert.deepEqual((await (await share(guest)).json()).data, expected);
+    await assertPrivateNotFound(await share(outsider));
+    assert.equal((await request(invite, { headers: outsider })).status, status === 'CANCELLED' ? 200 : 404);
+  }
+  await db.prepare("UPDATE events SET status = 'CANCELLED', published_at = NULL WHERE id = ?").bind(event.id).run();
+  await assertPrivateNotFound(await share(owner));
+  await assertPrivateNotFound(await share(guest));
+});
+
+test('O03 publish AC-005 requires a session still current when the publication write runs', async (t) => {
+  const { db, login, request } = await accessFixture(t);
+  const event = events.draft;
+  const owner = await login('owner');
+  await db.prepare('UPDATE events SET event_datetime = ?, enable_food_ordering = 0 WHERE id = ?')
+    .bind(Date.parse(publicationDate), event.id).run();
+  const before = await readEventRow(db, event);
+  const revokedAtWrite = interceptPublication(db, async () => {
+    const logout = await request('/api/auth/logout', { method: 'POST', headers: owner });
+    assert.equal(logout.status, 204);
+  });
+  const result = await organizerWrite(request, event, '/publish', owner, { expectedRevision: 0 }, 'POST', revokedAtWrite);
+  assert.equal(result.status, 401);
+  assert.equal((await result.json()).error.code, 'UNAUTHENTICATED');
+  assert.deepEqual(await readEventRow(db, event), before);
+});
+
+
+test('O03 preview and share expose the saved venue only, with restaurant fallback limited to food ordering', async (t) => {
+  const { db, login, read } = await accessFixture(t);
+  const owner = await login('owner');
+  const location = 'https://example.invalid/event-map';
+  const restaurant = 'https://example.invalid/restaurant-map';
+  for (const [event, route] of [[events.draft, '/preview'], [events.public, '/share']]) {
+    const readVenue = async () => {
+      const response = await read(event, owner, route);
+      assert.equal(response.status, 200);
+      const { data } = await response.json();
+      assert.ok(!Object.hasOwn(data, 'locationUrl'));
+      assert.ok(!Object.hasOwn(data, 'restaurantMapUrl'));
+      return data.locationName;
+    };
+    await db.prepare('UPDATE events SET location_url = ?, restaurant_map_url = ?, enable_food_ordering = 0 WHERE id = ?')
+      .bind(location, restaurant, event.id).run();
+    assert.equal(await readVenue(), location);
+    await db.prepare('UPDATE events SET location_url = NULL WHERE id = ?').bind(event.id).run();
+    assert.equal(await readVenue(), null);
+    await db.prepare('UPDATE events SET enable_food_ordering = 1 WHERE id = ?').bind(event.id).run();
+    assert.equal(await readVenue(), restaurant);
+  }
+});

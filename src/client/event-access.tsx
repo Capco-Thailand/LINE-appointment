@@ -10,7 +10,7 @@ type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu';
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft; canManageMenu: boolean }
+  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft; canManageMenu: boolean; canShare: boolean }
   | { kind: 'menu'; menu: OrganizerMenu }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
@@ -50,6 +50,7 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
         description: typeof data.description === 'string' ? data.description : null,
         status: data.effectiveStatus,
         draft,
+        canShare: data.canShare === true,
         canManageMenu: data.viewerRole === 'organizer' && Array.isArray(data.allowedActions)
           && data.allowedActions.includes('manageRestaurantMenu'),
       };
@@ -113,10 +114,14 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
-        {result.draft || result.canManageMenu ? (
+        {result.draft || result.canManageMenu || result.canShare ? (
           <div className="draft-actions">
-            {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/edit'}
+            {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/preview'}
+              state={{ homePath: state?.homePath }}>ตรวจสอบก่อนเผยแพร่</Link>}
+            {result.draft && <Link className="home-action" to={result.draft.canonicalPath + '/edit'}
               state={{ homePath: state?.homePath }}>แก้ไขแบบร่าง</Link>}
+            {result.canShare && <Link className="access-action" to={canonicalEventPath(segment) + '/share'}
+              state={{ homePath: state?.homePath }}>แชร์ลิงก์เชิญ</Link>}
             {result.canManageMenu && <Link className="home-action" to={canonicalEventPath(segment) + '/menu'}
               state={{ homePath: state?.homePath }}>จัดการร้านอาหารและเมนู</Link>}
             <EventHomeLink secondary />

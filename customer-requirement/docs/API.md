@@ -19,7 +19,9 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /events/share/:token/access | A | apply the session and CSRF checks, record any eligible grant, and return `eventId` and `canonicalPath` |
 | GET /events/:id | V | EventView, effectiveStatus, viewerRole, revision, allowedActions |
 | PATCH /events/:id | O | Partial draft input + expectedRevision → DRAFT EventView |
-| POST /events/:id/publish | O | expectedRevision → EventView and share URL |
+| GET /events/:id/preview | O | Read-only draft snapshot, active menu and publication field errors |
+| POST /events/:id/publish | O | expectedRevision → EventView and invitation path |
+| GET /events/:id/share | V | Invitation path and share message fields for a previously published event |
 | POST /events/:id/duplicate | O | expectedRevision → 201 new DRAFT, no old response/date |
 | POST /events/:id/close | O | expectedRevision → CLOSED |
 | POST /events/:id/reopen | O | expectedRevision + deadline (null/future) → PUBLISHED |
@@ -83,6 +85,14 @@ Menu reads order by `displayOrder` and then item ID. Omit `displayOrder` on crea
 Menu POST supports the same optional `Idempotency-Key` format as draft creation. The key is scoped to the organizer and event. A retry still includes `expectedRevision`, but the server compares the original normalized input without the revision. An identical retry returns the current item and event revision with 200. Reusing the key with different input returns `409 IDEMPOTENCY_CONFLICT`.
 
 O02 returns `409 PRICE_AFFECTS_PAYMENT` when a changed price in a published event applies to an item already ordered by a GOING participant. P01 owns the proposed preview and atomic payment reset.
+
+## Preview, publish and share
+
+Preview is a private read of the owner's draft. It returns the draft revision, event details, active menu and a map of missing publication fields. The publish request takes only `expectedRevision`. It requires a valid title and timestamp, plus a restaurant name and an active menu item from the same event when food ordering is enabled.
+
+Publish verifies ownership, session, revision and required fields when it writes PUBLISHED status and the new invitation token. Invalid publication fields return `422 PUBLISH_VALIDATION_FAILED`. A stale preview or a draft already published by another request can return 409. Refresh the preview before retrying a draft. If the event was published, retrieve its existing link through the share endpoint.
+
+The share response provides a relative `invitationPath` and the title, timestamp and available location for the message. The saved map URL can supply the location if its name is absent. A03 access rules apply, including the eligibility of previously published cancelled or completed events. Canonical event and collection responses omit invitation tokens.
 
 ## Other DTO examples
 ```json

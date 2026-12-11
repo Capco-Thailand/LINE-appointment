@@ -58,3 +58,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Added the Thai organizer page for event restaurant details and menu management. Blank prices stay unknown and free items show ฿0.00. Menu edits use event revisions and preserve orders when an item is disabled.
 - Verified ownership, cross-event rejection, effective deadlines, exact satang values, atomic rollback, and browser access with disposable D1 and Chromium. P01 still owns published price changes that affect payments. [O02 verification](../docs/implementation-plan/o02-manage-restaurant-and-menu.md#verification)
+
+### 2026-12-11 — O03 preview, publish and share
+
+- Added the organizer preview and a publication write that checks draft fields, ownership, session and revision before issuing one stable invitation. Existing A03 access rules still govern shared event links.
+- Verified private preview, atomic publication, validation and authorization failures, concurrent requests, collision recovery, and controlled LINE and clipboard flows with D1 and Chromium. Live LINE devices and recipient RSVP remain D02 and R01. [O03 verification](../docs/implementation-plan/o03-publish-and-share-events.md#verification)

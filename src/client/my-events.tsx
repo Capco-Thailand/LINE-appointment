@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { eventViews, isEventView, type EventCard, type EventCardPage, type EventView } from '../shared/my-events.ts';
 import { isCanonicalEventPath } from '../shared/return-to.ts';
+import { formatEventTime } from './event-time.ts';
 
 const viewLabels = { created: 'ที่ฉันสร้าง', joined: 'ที่ฉันตอบรับ', past: 'ที่ผ่านมา' };
 const statusLabels = {
@@ -12,22 +13,6 @@ const statusLabels = {
   CANCELLED: 'ยกเลิกแล้ว',
 };
 const responseLabels = { GOING: 'เข้าร่วม', MAYBE: 'ยังไม่แน่ใจ', NOT_GOING: 'ไม่เข้าร่วม' };
-
-const dateFormatter = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', {
-  timeZone: 'Asia/Bangkok',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-function formatEventTime(value: string) {
-  const parts = Object.fromEntries(dateFormatter.formatToParts(new Date(value)).map(({ type, value }) => [type, value]));
-  return `${parts.weekday?.replace(/^วัน/, '') ?? ''} ${parts.day} ${parts.month} ${parts.year} เวลา ${parts.hour}:${parts.minute} น.`;
-}
 
 function CreateAction() {
   return <Link className="home-action home-primary" to="/events/new">สร้างนัดหมาย</Link>;

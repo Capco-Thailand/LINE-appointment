@@ -329,3 +329,29 @@ body {
 .access-panel .menu-danger:hover {
   background: #76211e;
 }
+
+.publication-panel .publication-facts {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+
+.publication-facts h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.publication-facts ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+
+.publication-panel [tabindex="-1"]:focus {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.publication-panel button:disabled {
+  cursor: default;
+  opacity: .65;
+}

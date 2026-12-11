@@ -29,7 +29,8 @@ type DraftInput = Partial<Pick<typeof events.$inferInsert, keyof typeof draftCol
 type DraftRow = Pick<typeof events.$inferSelect, keyof typeof draftResponseColumns>;
 
 export function eventDateTimeIso(value: number | null) {
-  return value === null ? null : new Date(value).toISOString();
+  if (value === null || !Number.isInteger(value) || value < eventDateTimeBounds.start || value >= eventDateTimeBounds.end) return null;
+  return new Date(value).toISOString();
 }
 
 export function draftEventView({ eventDatetime, responseDeadline, ...draft }: DraftRow): EventDraft {
@@ -50,12 +51,15 @@ const countFields = ['maxParticipants', 'maxGuestsPerResponse'] as const;
 const flagFields = ['allowAdditionalGuests', 'enableFoodOrdering', 'enablePaymentTracking'] as const;
 const dateFields = { eventDateTime: 'eventDatetime', responseDeadline: 'responseDeadline' } as const;
 const draftKeys = new Set<string>(['title', 'locationUrl', ...textFields, ...countFields, ...flagFields, ...Object.keys(dateFields)]);
-const bangkokYear10000 = Date.parse('9999-12-31T17:00:00Z');
+export const eventDateTimeBounds = {
+  start: Date.parse('0001-01-01T00:00:00Z'),
+  end: Date.parse('9999-12-31T17:00:00Z'),
+};
 const utcDateFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 function utcDate(value: unknown) {
   if (typeof value !== 'string' || !utcDateFormat.test(value) || value.startsWith('0000')) return;
   const stamp = Date.parse(value);
-  if (Number.isFinite(stamp) && stamp < bangkokYear10000
+  if (Number.isFinite(stamp) && stamp >= eventDateTimeBounds.start && stamp < eventDateTimeBounds.end
     && new Date(stamp).toISOString().slice(0, 19) === value.slice(0, 19)) return stamp;
 }
 

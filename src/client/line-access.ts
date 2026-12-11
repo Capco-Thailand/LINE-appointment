@@ -11,16 +11,36 @@ export type LineAccess =
 const returnKey = 'gathering.line.returnTo';
 const pendingKey = 'gathering.line.signInPending';
 const credentialFields = ['access_token', 'id_token', 'context_token', 'feature_token', 'mst_challenge', 'mst_verifier', 'msit'];
+const liffId: string | undefined = import.meta.env.VITE_LIFF_ID;
 let initialization: Promise<void> | undefined;
 
 function initializeLine() {
-  const liffId: string | undefined = import.meta.env.VITE_LIFF_ID;
   if (!liffId) throw new Error('LINE sign-in is unavailable');
   initialization ??= liff.init({ liffId }).catch((error: unknown) => {
     initialization = undefined;
     throw error;
   });
   return initialization;
+}
+
+export function invitationUrl(path: string) {
+  return liffId ? 'https://liff.line.me/' + encodeURIComponent(liffId) + path : new URL(path, window.location.origin).href;
+}
+
+export async function shareInvitation(text: string) {
+  if (!liffId) return 'unavailable';
+  try {
+    await initializeLine();
+    if (!liff.isLoggedIn() || !liff.isApiAvailable('shareTargetPicker')) return 'unavailable';
+    const result = await liff.shareTargetPicker([{ type: 'text', text }]);
+    if (result?.status === 'success') return 'sent';
+    if (!liff.isInClient()) return 'cancelled';
+    // Older LINE clients resolve as soon as the picker opens and omit the result.
+    const [, major, minor] = /^(\d+)\.(\d+)\.\d+$/.exec(liff.getLineVersion() ?? '') ?? [];
+    return Number(major) > 10 || (Number(major) === 10 && Number(minor) >= 11) ? 'cancelled' : 'unknown';
+  } catch {
+    return 'failed';
+  }
 }
 
 function getLineCallback(url: URL): 'denied' | 'success' | undefined {
