@@ -56,6 +56,7 @@ export const events = sqliteTable('events', {
   completedAt: integer('completed_at'),
   cancelledAt: integer('cancelled_at'),
   revision: integer('revision').notNull().default(0),
+  createRequestHash: text('create_request_hash'),
   ...timestamps(),
 }, (table) => [
   index('events_organizer_datetime_idx').on(table.organizerId, table.eventDatetime),

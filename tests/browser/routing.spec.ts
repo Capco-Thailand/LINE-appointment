@@ -45,3 +45,19 @@ test('F03 API responses use private no-store caching by default', async ({ reque
     expect(response.headers()['cache-control']).toBe('private, no-store');
   }
 });
+
+
+test('O01 Cloudflare preview returns JSON 401 for anonymous draft mutations', async ({ request, baseURL }) => {
+  if (!baseURL) throw new Error('Expected the Cloudflare preview origin');
+  for (const [method, path] of [['POST', '/api/events'], ['PATCH', '/api/events/' + browserEvents.draft.id]] as const) {
+    const response = await request.fetch(path, {
+      method, headers: { Origin: new URL(baseURL).origin }, data: {},
+    });
+    expect(response.status()).toBe(401);
+    expect(response.headers()['content-type']).toContain('application/json');
+    expect(response.headers()['cache-control']).toBe('private, no-store');
+    expect((await response.json()).error).toMatchObject({
+      code: 'UNAUTHENTICATED', requestId: response.headers()['x-request-id'], fields: {},
+    });
+  }
+});

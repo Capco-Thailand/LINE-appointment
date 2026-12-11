@@ -14,11 +14,11 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /auth/logout | A | Exact Origin and `X-CSRF-Token` header. Revoke session, clear cookie, return 204. |
 | GET /me | A | Public user (id, displayName, pictureUrl) and csrfToken. Return 401 with `SESSION_EXPIRED` for a presented session that expired. |
 | GET /events | A | query view=created/joined/past, cursor, limit; event cards and own RSVP/payment only |
-| POST /events | A | EventInput; 201 DRAFT EventView, owner from session |
+| POST /events | A | Draft input; 201 DRAFT EventView, owner from session |
 | GET /events/share/:token | A | resolve an eligible invitation to `eventId` and `canonicalPath` without changing grants |
 | POST /events/share/:token/access | A | apply the session and CSRF checks, record any eligible grant, and return `eventId` and `canonicalPath` |
 | GET /events/:id | V | EventView, effectiveStatus, viewerRole, revision, allowedActions |
-| PATCH /events/:id | O | partial EventInput + expectedRevision → EventView |
+| PATCH /events/:id | O | Partial draft input + expectedRevision → DRAFT EventView |
 | POST /events/:id/publish | O | expectedRevision → EventView and share URL |
 | POST /events/:id/duplicate | O | expectedRevision → 201 new DRAFT, no old response/date |
 | POST /events/:id/close | O | expectedRevision → CLOSED |
@@ -51,18 +51,25 @@ Each card contains `id`, `canonicalPath`, `title`, `eventDateTime`, `locationNam
 Cards are sorted by event date descending, with undated events last and event ID ascending for ties. `limit` accepts integers from 1 to 50. Use the returned `data.nextCursor` unmodified in the same view for the next page. A null cursor marks the last page. Invalid or repeated list parameters return `400 INVALID_REQUEST`. All reads use the session identity and responses are private, no-store.
 
 
-## DTO examples
+## Draft create and edit
+
 ```json
 {
-  "title":"นัดกินข้าว", "description":null,
-  "eventDateTime":"2026-12-11T11:30:00Z", "locationName":null,
-  "locationUrl":null, "restaurantName":"ร้านตัวอย่าง", "restaurantAddress":null,
-  "restaurantMapUrl":null, "restaurantContact":null, "responseDeadline":null,
-  "maxParticipants":20, "allowAdditionalGuests":true, "maxGuestsPerResponse":4,
-  "enableFoodOrdering":true, "enablePaymentTracking":true, "paymentInstructions":null
+  "title": "นัดกินข้าว",
+  "eventDateTime": "2026-12-11T11:30:00.000Z",
+  "locationName": "จุดนัดพบ"
 }
 ```
-EventInput: title required on create; datetime and restaurant conditional validated at publish; all optional strings nullable; defaults per PRD §8.3. URL http/https only (prefer HTTPS); nonnegative/positive integer limits per field; reject invalid dates. PATCH excludes owner/id/status/share token; dedicated lifecycle endpoints. On capacity reduction below current GOING total, reject (proposed default). Closed configuration allowlist TBD in DECISIONS.md.
+
+Draft saves require a nonblank title and a valid UTC event timestamp. POST sets the session account as organizer and creates a DRAFT with additional guests, food ordering, and payment tracking enabled by default. The response deadline and participant limit default to null.
+
+POST also accepts an optional `Idempotency-Key` of 1–128 URL-safe characters. Repeating the same validated input and key as the same account returns the existing draft with 200 while it is still a DRAFT. Reusing that key with different validated input returns `409 IDEMPOTENCY_CONFLICT`.
+
+Draft input supports description, location name and HTTP(S) URL, response deadline, participant and guest limits, the three feature switches, and payment instructions. Optional text, URL, deadline, and limit fields accept null. Numeric limits must be positive safe integers. Restaurant and menu settings are covered by O02.
+
+PATCH requires the draft owner's current revision as `expectedRevision`. It validates the resulting title and timestamp, so an existing undated draft requires a timestamp on its next save. Owner, ID, status, share token, and other unknown fields are rejected. A successful edit returns the saved state with an incremented revision. Stale revisions or a change away from DRAFT return 409. Invalid field values return 422 with a map of field names to messages in `error.fields`.
+
+## Other DTO examples
 ```json
 {"name":"ข้าวผัด","description":null,"price":"80.00","isActive":true,"displayOrder":0,"expectedRevision":4}
 ```

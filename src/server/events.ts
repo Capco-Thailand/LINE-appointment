@@ -6,6 +6,8 @@ import { apiError, notFound, type ApiEnv } from './api.ts';
 import { requireAuthenticatedMutation, requireSession } from './auth/session.ts';
 import { isEventView, type EventCardPage, type EventStatus, type EventView } from '../shared/my-events.ts';
 import { eventAccess, eventResponses, events } from './db/schema.ts';
+import { canonicalEventPath } from '../shared/return-to.ts';
+import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, limitDraftBody, updateEventDraft } from './event-drafts.ts';
 
 const shareTokenFormat = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -28,14 +30,6 @@ function canReadEvent(db: DrizzleD1Database, actorId: string) {
 function effectiveStatus(status: EventStatus, responseDeadline: number | null, now: number): EventStatus {
   return status === 'PUBLISHED' && responseDeadline !== null && responseDeadline <= now
     ? 'CLOSED' : status;
-}
-
-function canonicalEventPath(id: string) {
-  return '/events/' + encodeURIComponent(id);
-}
-
-function eventDateTimeIso(value: number | null) {
-  return value === null ? null : new Date(value).toISOString();
 }
 
 type EventCursor = [view: EventView, eventDateTime: number | null, id: string];
@@ -129,10 +123,7 @@ export function readAccessibleEvent(database: ApiEnv['Bindings']['DB'], eventId:
   return db.select({
     id: events.id,
     organizerId: events.organizerId,
-    title: events.title,
-    description: events.description,
-    eventDateTime: events.eventDatetime,
-    responseDeadline: events.responseDeadline,
+    ...draftColumns,
     status: events.status,
     revision: events.revision,
   }).from(events).where(and(eq(events.id, eventId), canReadEvent(db, actorId))).get();
@@ -161,18 +152,29 @@ const requireEmptyInviteBody = bodyLimit({ maxSize: 0, onError: rejectInviteBody
 
 export const eventRoutes = new Hono<ApiEnv>()
   .get('/', requireSession, listEvents)
+  .post('/', requireAuthenticatedMutation, limitDraftBody, createEventDraft)
   .get('/:id', requireSession, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
     if (!event) return notFound(c);
-    const { organizerId, eventDateTime, responseDeadline, ...details } = event;
+    const { organizerId, status, ...details } = event;
+    if (status === 'DRAFT' && organizerId === actorId) return c.json({ data: draftEventView(details) });
+    const { id, title, description, revision, eventDatetime, responseDeadline } = details;
     return c.json({ data: {
-      ...details,
-      eventDateTime: eventDateTimeIso(eventDateTime),
-      effectiveStatus: effectiveStatus(event.status, responseDeadline, Date.now()),
+      id, title, description, revision, status,
+      eventDateTime: eventDateTimeIso(eventDatetime),
+      effectiveStatus: effectiveStatus(status, responseDeadline, Date.now()),
       viewerRole: organizerId === actorId ? 'organizer' : 'participant',
       allowedActions: [],
     } });
+  })
+  .patch('/:id', requireAuthenticatedMutation, limitDraftBody, async (c) => {
+    const actorId = c.get('session').user.id;
+    const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
+    if (!event) return notFound(c);
+    if (event.organizerId !== actorId) return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
+    if (event.status !== 'DRAFT') return apiError(c, 409, 'INVALID_TRANSITION', 'นัดหมายนี้แก้ไขแบบร่างไม่ได้');
+    return updateEventDraft(c, event);
   })
   .get('/share/:token', requireSession, async (c) => {
     const token = c.req.param('token');

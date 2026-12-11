@@ -47,3 +47,9 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 - The private, paged collection reuses A03 access rules and returns attendance totals and the viewer's own RSVP and relevant payment state.
 - Review follow-up added a return link to the originating Home view and verified keyboard focus through Load More and Retry. Disposable D1 query plans showed indexed Created lookup and event scans for Joined and Past.
 - Local lint, typecheck, production build, 33 Node tests and 31 Chromium scenarios passed. The browser report includes 1280 and 320 px app and prototype captures. [A04 verification](../docs/implementation-plan/a04-show-my-events-home.md#local-verification--2026-12-09)
+
+### 2026-12-11 — O01 create and edit event drafts
+
+- Implemented the Thai draft form and owner-only editing from My Events. The API uses the session account as organizer and checks DRAFT status and the expected revision in the update.
+- Draft saves require a title, date and time under Q-01. The form uses Bangkok time, preserves input on field errors, and supports reviewing local edits against the latest saved version after a conflict.
+- Disposable D1 and Chromium evidence covers draft defaults, session ownership, validation, retries, and concurrent edits. The two-minute event creation target still needs timed sessions with real users. [O01 verification](../docs/implementation-plan/o01-create-and-edit-event-drafts.md#verification)

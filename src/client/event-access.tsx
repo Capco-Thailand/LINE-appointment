@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
+import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
+import { EventDraftForm } from './event-draft-form.tsx';
 
-type EventRoute = 'invitation' | 'event' | 'dashboard';
+type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit';
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: string }
+  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
 
@@ -35,12 +37,15 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
     if (route === 'invitation' && isCanonicalEventPath(data?.canonicalPath)) {
       return { kind: 'canonical', path: data.canonicalPath };
     }
-    if (route === 'event' && typeof data?.title === 'string' && typeof data.effectiveStatus === 'string') {
+    if ((route === 'event' || route === 'edit') && typeof data?.title === 'string' && typeof data.effectiveStatus === 'string') {
+      const draft = isEventDraft(data) ? data : undefined;
+      if (route === 'edit' && !draft) return { kind: 'unavailable' };
       return {
         kind: 'event',
         title: data.title,
         description: typeof data.description === 'string' ? data.description : null,
         status: data.effectiveStatus,
+        draft,
       };
     }
   } catch {
@@ -49,10 +54,10 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
   return { kind: 'failed' };
 }
 
-function EventHomeLink() {
+function EventHomeLink({ secondary = false }: { secondary?: boolean }) {
   const { state } = useLocation();
   const homePath: unknown = state?.homePath;
-  return <Link className="access-action" to={isHomePath(homePath) ? homePath : '/'}>กลับไปหน้านัดหมายของฉัน</Link>;
+  return <Link className={secondary ? 'home-action' : 'access-action'} to={isHomePath(homePath) ? homePath : '/'}>กลับไปหน้านัดหมายของฉัน</Link>;
 }
 
 export function UnavailableEvent() {
@@ -68,6 +73,7 @@ export function UnavailableEvent() {
 function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccessProps & { segment: string }) {
   const [result, setResult] = useState<Exclude<EventResult, { kind: 'session' }> | null>(null);
   const pending = useRef<Promise<EventResult> | null>(null);
+  const { state } = useLocation();
 
   useEffect(() => {
     pending.current ??= requestEvent(route, segment, csrfToken);
@@ -86,13 +92,24 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
   if (result.kind === 'canonical') return <Navigate to={result.path} replace />;
   if (result.kind === 'unavailable') return <UnavailableEvent />;
   if (result.kind === 'event') {
+    if (route === 'edit' && result.draft) {
+      return <EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} />;
+    }
     return (
       <section className="access-panel" aria-labelledby="event-title">
+        {result.status === 'DRAFT' && <p className="home-status">ฉบับร่าง</p>}
         <h1 id="event-title">{result.title}</h1>
+        {state?.draftSaved === true && <p role="status">บันทึกแบบร่างแล้ว</p>}
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
-        <EventHomeLink />
+        {result.draft ? (
+          <div className="draft-actions">
+            <Link className="access-action" to={result.draft.canonicalPath + '/edit'}
+              state={{ homePath: state?.homePath }}>แก้ไขแบบร่าง</Link>
+            <EventHomeLink secondary />
+          </div>
+        ) : <EventHomeLink />}
       </section>
     );
   }

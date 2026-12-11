@@ -10,22 +10,27 @@ type LineBrowser = {
   bootstraps: unknown[];
   expireSession: () => Promise<void>;
   seedMyEvents: () => Promise<void>;
+  seedUndatedDraft: (title: string) => Promise<string>;
   failVerificationOnce: boolean;
   invalidCredentialOnce: boolean;
   unsafeReturnFromApi?: string;
 };
 
-export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnType<typeof openDisposableD1>> }>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a fixture dependency object.
-  authDb: [async ({}, use) => {
-    const connection = await openDisposableD1();
-    try {
-      await seedBrowserEvents(connection.db);
-      await use(connection);
-    } finally {
-      await connection.dispose();
-    }
-  }, { scope: 'worker' }],
+type BrowserAuthDb = Awaited<ReturnType<typeof openDisposableD1>>;
+
+// eslint-disable-next-line no-empty-pattern -- Playwright requires a fixture dependency object.
+export async function browserAuthDatabase({}, use: (connection: BrowserAuthDb) => Promise<void>) {
+  const connection = await openDisposableD1();
+  try {
+    await seedBrowserEvents(connection.db);
+    await use(connection);
+  } finally {
+    await connection.dispose();
+  }
+}
+
+export const test = base.extend<{ line: LineBrowser }, { authDb: BrowserAuthDb }>({
+  authDb: [browserAuthDatabase, { scope: 'worker' }],
 
   line: async ({ page, authDb }, use) => {
     const line: LineBrowser = {
@@ -34,6 +39,14 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: Awaited<ReturnT
       },
       bootstraps: [],
       seedMyEvents: () => seedHomeEvents(authDb.db),
+      async seedUndatedDraft(title) {
+        const id = crypto.randomUUID();
+        const now = Date.now();
+        await authDb.db.prepare(`INSERT INTO events (id, organizer_id, title, created_at, updated_at)
+          SELECT ?, id, ?, ?, ? FROM users WHERE line_user_id = 'synthetic-line-user'`)
+          .bind(id, title, now, now).run();
+        return id;
+      },
       expireSession: async () => {
         const cookie = (await page.context().cookies()).find(({ name }) => name === 'gathering_session');
         if (!cookie) throw new Error('Expected a session before expiring it');

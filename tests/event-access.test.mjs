@@ -207,7 +207,13 @@ test('A03 published cancellation keeps old grants and accepts forwarded links wh
     assert.equal(data.effectiveStatus, 'CANCELLED');
     assert.deepEqual(data.allowedActions, []);
     const path = '/api/events/' + events.public.id;
-    await assertPrivateNotFound(await request(path, { method: 'PATCH', headers: actor }));
+    const edit = await request(path, {
+      method: 'PATCH',
+      headers: { ...actor, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Attempted edit', expectedRevision: data.revision }),
+    });
+    assert.equal(edit.status, actor === owner ? 409 : 403);
+    assert.equal((await edit.json()).error.code, actor === owner ? 'INVALID_TRANSITION' : 'FORBIDDEN');
     await assertPrivateNotFound(await request(path + '/reopen', { method: 'POST', headers: actor }));
   }
   assert.deepEqual(await snapshot(), before);
@@ -381,4 +387,215 @@ test('A04 My Events filters each view and limits card fields', async (t) => {
     assert.ok(results.length > 0, 'Expected D1 to explain the collection query');
     t.diagnostic(view + ' plan: ' + results.map(({ detail }) => detail).join(' | '));
   }
+});
+
+test('O01 AC-003 a participant creates an owned draft with defaults and protected input', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(login));
+  const invite = '/api/events/share/' + events.public.token + '/access';
+  assert.equal((await request(invite, { method: 'POST', headers: guest })).status, 200);
+  await db.prepare(`INSERT INTO event_responses
+    (id, event_id, user_id, rsvp_status, created_at, updated_at) VALUES (?, ?, ?, 'MAYBE', 1, 1)`)
+    .bind(crypto.randomUUID(), events.public.id, users.guest).run();
+
+  const body = { title: 'นัดกินข้าว', eventDateTime: '2027-01-12T11:30:00Z' };
+  const create = (headers, payload = body) => request('/api/events', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(payload),
+  });
+  const reply = await create(guest);
+  assert.equal(reply.status, 201);
+  assert.equal(reply.headers.get('cache-control'), 'private, no-store');
+  const { data } = await reply.json();
+  assert.deepEqual(data, {
+    id: data.id,
+    canonicalPath: '/events/' + data.id,
+    title: body.title,
+    description: null,
+    eventDateTime: '2027-01-12T11:30:00.000Z',
+    locationName: null,
+    locationUrl: null,
+    responseDeadline: null,
+    maxParticipants: null,
+    allowAdditionalGuests: true,
+    maxGuestsPerResponse: null,
+    enableFoodOrdering: true,
+    enablePaymentTracking: true,
+    paymentInstructions: null,
+    status: 'DRAFT',
+    effectiveStatus: 'DRAFT',
+    viewerRole: 'organizer',
+    revision: 0,
+    allowedActions: ['edit'],
+  });
+  assert.equal((await db.prepare('SELECT organizer_id FROM events WHERE id = ?').bind(data.id).first()).organizer_id,
+    users.guest);
+  await assertPrivateNotFound(await read(data, owner));
+
+  const rows = async () => (await db.prepare('SELECT * FROM events ORDER BY id').all()).results;
+  const before = await rows();
+  for (const [headers, payload, status, code] of [
+    [{ Origin: origin }, body, 401, 'UNAUTHENTICATED'],
+    [{ ...guest, Origin: 'https://other.example' }, body, 403, 'INVALID_ORIGIN'],
+    [{ ...guest, 'X-CSRF-Token': owner['X-CSRF-Token'] }, body, 403, 'INVALID_CSRF'],
+    ...['organizerId', 'ownerId', 'id', 'status', 'shareToken', 'revision', 'restaurantName'].map((field) =>
+      [guest, { ...body, [field]: users.owner }, 400, 'INVALID_REQUEST']),
+  ]) {
+    const rejected = await create(headers, payload);
+    assert.equal(rejected.status, status);
+    assert.equal((await rejected.json()).error.code, code);
+  }
+  for (const [payload, fields] of [
+    [{}, ['eventDateTime', 'title']],
+    [{ ...body, title: '  ' }, ['title']],
+    [{ ...body, eventDateTime: null }, ['eventDateTime']],
+    [{ ...body, eventDateTime: '2027-02-29T11:30:00Z' }, ['eventDateTime']],
+    [{ ...body, eventDateTime: '2027-01-12T11:30:00' }, ['eventDateTime']],
+    [{ ...body, eventDateTime: '2027-01-12T24:00:00Z' }, ['eventDateTime']],
+    [{ ...body, eventDateTime: '9999-12-31T17:00:00Z' }, ['eventDateTime']],
+    [{ ...body, responseDeadline: '9999-12-31T17:00:00Z' }, ['responseDeadline']],
+    [{ ...body, locationUrl: 'file:///example' }, ['locationUrl']],
+    [{ ...body, responseDeadline: '2027-01-12' }, ['responseDeadline']],
+    [{ ...body, maxParticipants: 0, maxGuestsPerResponse: 2.5 }, ['maxGuestsPerResponse', 'maxParticipants']],
+    [{ ...body, maxParticipants: Number.MAX_SAFE_INTEGER + 1 }, ['maxParticipants']],
+    [{ ...body, allowAdditionalGuests: 'false' }, ['allowAdditionalGuests']],
+  ]) {
+    const rejected = await create(guest, payload);
+    assert.equal(rejected.status, 422);
+    assert.deepEqual(Object.keys((await rejected.json()).error.fields).sort(), fields);
+  }
+  assert.deepEqual(await rows(), before);
+});
+
+test('O01 owner reopens and edits a draft with an atomic revision and owner check', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(login));
+  const event = events.draft;
+  const date = '2028-02-29T17:15:00.123Z';
+  const post = (path, headers, body) => request(path, {
+    method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const patch = (headers, body) => post('/api/events/' + event.id, headers, body);
+  const getRow = () => db.prepare('SELECT * FROM events WHERE id = ?').bind(event.id).first();
+  const before = await getRow();
+  const initial = await read(event, owner);
+  assert.equal(initial.status, 200);
+  const { data: original } = await initial.json();
+  assert.deepEqual(original.allowedActions, ['edit']);
+  assert.equal(original.eventDateTime, null);
+  assert.equal(original.revision, 0);
+
+  await db.prepare('INSERT INTO event_access (event_id, user_id, granted_at) VALUES (?, ?, 1)')
+    .bind(event.id, users.guest).run();
+  await assertPrivateNotFound(await read(event, guest));
+  await assertPrivateNotFound(await patch(guest, { title: 'Unauthorized', eventDateTime: date, expectedRevision: 0 }));
+
+  for (const [body, status, code, fields] of [
+    [{ title: 'New title', expectedRevision: 0 }, 422, 'VALIDATION_FAILED', ['eventDateTime']],
+    [{ title: '', eventDateTime: '2028-04-31T10:00:00Z', expectedRevision: 0 }, 422, 'VALIDATION_FAILED', ['eventDateTime', 'title']],
+    [{ eventDateTime: date, organizerId: users.guest, expectedRevision: 0 }, 400, 'INVALID_REQUEST', []],
+    [{ eventDateTime: date, expectedRevision: -1 }, 400, 'INVALID_REQUEST', []],
+    [{ eventDateTime: date }, 400, 'INVALID_REQUEST', []],
+    [{ eventDateTime: date, expectedRevision: 1 }, 409, 'STALE_REVISION', []],
+  ]) {
+    const rejected = await patch(owner, body);
+    assert.equal(rejected.status, status);
+    const { error } = await rejected.json();
+    assert.equal(error.code, code);
+    assert.deepEqual(Object.keys(error.fields).sort(), fields);
+    assert.deepEqual(await getRow(), before);
+  }
+
+  const changes = {
+    title: 'นัดใหม่',
+    description: 'รายละเอียด',
+    eventDateTime: date,
+    locationName: 'สถานที่',
+    locationUrl: 'https://example.invalid/map',
+    responseDeadline: '2028-02-28T12:00:00.000Z',
+    maxParticipants: 12,
+    allowAdditionalGuests: false,
+    maxGuestsPerResponse: 3,
+    enableFoodOrdering: false,
+    enablePaymentTracking: false,
+    paymentInstructions: 'คำแนะนำการชำระเงิน',
+  };
+  const edit = await patch(owner, { ...changes, expectedRevision: 0 });
+  assert.equal(edit.status, 200);
+  assert.equal(edit.headers.get('cache-control'), 'private, no-store');
+  const { data: saved } = await edit.json();
+  assert.deepEqual(saved, { ...original, ...changes, revision: 1 });
+  assert.deepEqual((await (await read(event, owner)).json()).data, saved);
+  const updated = await getRow();
+  assert.equal(updated.event_datetime, 1835457300123);
+  assert.equal(updated.organizer_id, users.owner);
+  assert.equal(updated.share_token, before.share_token);
+
+  const competing = await Promise.all(['First edit', 'Second edit'].map((title) =>
+    patch(owner, { title, responseDeadline: null, maxParticipants: null, expectedRevision: 1 })));
+  assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 409]);
+  const winner = (await competing.find(({ status }) => status === 200).json()).data;
+  assert.deepEqual(winner, { ...saved, title: winner.title, responseDeadline: null, maxParticipants: null, revision: 2 });
+  const loser = (await competing.find(({ status }) => status === 409).json()).error;
+  assert.equal(loser.code, 'STALE_REVISION');
+  assert.deepEqual((await (await read(event, owner)).json()).data, winner);
+
+  await db.prepare("UPDATE events SET status = 'PUBLISHED', published_at = 1 WHERE id = ?").bind(event.id).run();
+  const published = await getRow();
+  const closedEdit = await patch(owner, { title: 'Late edit', expectedRevision: 2 });
+  assert.equal(closedEdit.status, 409);
+  assert.equal((await closedEdit.json()).error.code, 'INVALID_TRANSITION');
+  const participantEdit = await patch(guest, { title: 'Unauthorized edit', expectedRevision: 2 });
+  assert.equal(participantEdit.status, 403);
+  assert.equal((await participantEdit.json()).error.code, 'FORBIDDEN');
+  assert.deepEqual(await getRow(), published);
+  for (const headers of [owner, guest]) {
+    const { data } = await (await read(event, headers)).json();
+    assert.deepEqual(data.allowedActions, []);
+    assert.equal(Object.hasOwn(data, 'paymentInstructions'), false);
+  }
+});
+
+
+test('O01 draft creation deduplicates concurrent and lost-response retries per authenticated actor', async (t) => {
+  const { db, login, request } = await accessFixture(t);
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(login));
+  const key = crypto.randomUUID();
+  const body = { title: 'Retry fixture', eventDateTime: '9999-12-31T16:59:59.999Z' };
+  const create = (headers, payload = body, retryKey = key) => request('/api/events', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': retryKey },
+    body: JSON.stringify(payload),
+  });
+  const before = await db.prepare('SELECT count(*) AS count FROM events').first();
+  const replies = await Promise.all([create(owner), create(owner)]);
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 201]);
+  const drafts = await Promise.all(replies.map((reply) => reply.json()));
+  assert.deepEqual(drafts[0], drafts[1]);
+  const { data: original } = drafts[0];
+  assert.equal(original.eventDateTime, body.eventDateTime);
+  assert.equal(Object.hasOwn(original, 'createRequestHash'), false);
+
+  const updated = await request('/api' + original.canonicalPath, {
+    method: 'PATCH',
+    headers: { ...owner, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Edited fixture', expectedRevision: 0 }),
+  });
+  assert.equal(updated.status, 200);
+  const retry = await create(owner);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), await updated.json());
+
+  const mismatch = await create(owner, { ...body, title: 'Edited fixture' });
+  assert.equal(mismatch.status, 409);
+  assert.equal((await mismatch.json()).error.code, 'IDEMPOTENCY_CONFLICT');
+  const invalid = await create(owner, body, 'invalid key');
+  assert.equal(invalid.status, 400);
+
+  const otherAccount = await create(guest);
+  assert.equal(otherAccount.status, 201);
+  const { data: other } = await otherAccount.json();
+  assert.notEqual(other.id, original.id);
+  assert.equal((await db.prepare('SELECT organizer_id FROM events WHERE id = ?').bind(other.id).first()).organizer_id,
+    users.guest);
+  assert.equal((await db.prepare('SELECT count(*) AS count FROM events').first()).count, before.count + 2);
 });
