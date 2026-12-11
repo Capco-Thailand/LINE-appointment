@@ -193,13 +193,3 @@ export function MyEvents({ refreshSession }: { refreshSession: () => void }) {
     </div>
   );
 }
-
-export function NewEventEntry() {
-  return (
-    <section className="access-panel" aria-labelledby="new-event-title">
-      <h1 id="new-event-title">สร้างนัดหมาย</h1>
-      <p>ยังไม่สามารถสร้างนัดหมายได้</p>
-      <Link className="access-action" to="/">กลับไปหน้านัดหมายของฉัน</Link>
-    </section>
-  );
-}

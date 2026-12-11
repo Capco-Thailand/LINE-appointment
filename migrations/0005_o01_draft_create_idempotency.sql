@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `create_request_hash` text;

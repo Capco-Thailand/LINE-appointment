@@ -122,7 +122,7 @@ test('A04 My Events shows Thai views and the create action', async ({ page, line
   await createLink.click();
   await expect(page).toHaveURL('/events/new');
   await expect(main.getByRole('heading', { name: create, exact: true })).toBeVisible();
-  await expect(main.getByText('ยังไม่สามารถสร้างนัดหมายได้')).toBeVisible();
+  await expect(main.getByLabel('ชื่อนัด', { exact: true })).toBeVisible();
   await attach(page, info, 'Authenticated create entry reached by the participant');
   await backHome.click();
 

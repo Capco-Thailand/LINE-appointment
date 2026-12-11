@@ -21,6 +21,9 @@ export default defineConfig(({ isPreview }) => {
       tailwindcss(),
       cloudflare({
         configPath: fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url)),
+        config: {
+          vars: { APP_ORIGIN: 'http://127.0.0.1:4173', ALLOW_INSECURE_LOCAL_SESSION_COOKIE: 'true' },
+        },
         inspectorPort: isPreview ? 0 : undefined,
         persistState: false,
         remoteBindings: false,

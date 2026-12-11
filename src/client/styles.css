@@ -196,3 +196,116 @@ body {
 .home-card-response {
   color: #4a5b51;
 }
+
+.draft-panel {
+  justify-items: stretch;
+  gap: 1.25rem;
+}
+
+.draft-panel h1 {
+  margin-top: .25rem;
+}
+
+.draft-form,
+.draft-group,
+.draft-field-pair,
+.draft-form-feedback {
+  display: grid;
+  gap: .9rem;
+  min-width: 0;
+}
+
+.draft-group {
+  border: 1px solid #b7c2b9;
+  border-radius: .5rem;
+  padding: .85rem;
+}
+
+.draft-group legend {
+  padding-inline: .35rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.draft-field {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.draft-field label {
+  font-weight: 600;
+}
+
+.draft-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #7f9084;
+  border-radius: .45rem;
+  padding: .45rem .6rem;
+  background: #fff;
+}
+
+.draft-field textarea {
+  resize: vertical;
+}
+
+.draft-check {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.draft-check input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--primary);
+}
+
+.draft-form :is(input, textarea, [role="alert"]):focus {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.draft-field [aria-invalid="true"] {
+  border-color: #942f2b;
+}
+
+.draft-field-error {
+  color: #942f2b;
+}
+
+.draft-form-feedback {
+  justify-items: start;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.draft-panel .draft-secondary {
+  border: 1px solid #b7c2b9;
+  background: #fff;
+  color: var(--foreground);
+}
+
+.draft-panel .draft-secondary:hover {
+  background: #e6f3e9;
+}
+
+.draft-form :disabled:is(button, input, textarea) {
+  cursor: default;
+  opacity: .65;
+}
+
+@media (min-width: 42rem) {
+  .draft-field-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

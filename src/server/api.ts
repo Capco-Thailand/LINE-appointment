@@ -12,8 +12,9 @@ export type ApiEnv = {
   Variables: { requestId: string; session: AuthenticatedSession };
 };
 
-export function apiError(c: Context<ApiEnv>, status: 400 | 401 | 403 | 404 | 413 | 500, code: string, message: string) {
-  return c.json({ error: { code, message, requestId: c.get('requestId'), fields: {} } }, status);
+export function apiError(c: Context<ApiEnv>, status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 500,
+  code: string, message: string, fields: Record<string, string> = {}) {
+  return c.json({ error: { code, message, requestId: c.get('requestId'), fields } }, status);
 }
 
 export function notFound(c: Context<ApiEnv>) {
