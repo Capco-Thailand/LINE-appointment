@@ -35,7 +35,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | GET /events/:id/my-response | V/S | OwnResponseView with own saved RSVP or null and the event headcount summary |
 | PUT /events/:id/my-response | V/S | RsvpInput + expectedRevision and confirmationToken when required → OwnResponseView |
 | POST /events/:id/my-response/preview | V/S | Proposed RsvpInput + expectedRevision → revised amount, reset impact and confirmationToken when required. Read-only. |
-| PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → own payment state/current revision |
+| PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → saved OwnResponseView |
 | GET /events/:id/dashboard | V | overview, aggregates, participant rows, food and payments (if enabled) |
 | GET /events/:id/summary | V | query section=event/participants/food/payments; latest Thai copy text |
 
@@ -154,9 +154,23 @@ For both preview routes, confirmation binds to the requesting session's actor, t
 
 Preview requests accept up to 64 KiB of JSON. The two apply routes allow bounded space above that limit for the confirmation token and, on the own-response route, the order-removal flag. Apply requests without a confirmation token keep the 64 KiB limit.
 
+## Own payment status
+
+The private `OwnResponseView.payment` is `{isPaid, paymentRevision, paymentUpdatedAt}` for the signed-in viewer's saved GOING response when it has at least one saved food order and payment tracking is enabled. Otherwise `payment` is null. Orders with prices that are unknown or zero qualify. `paymentUpdatedAt` is an ISO 8601 UTC timestamp or null before any status change. History remains stored while tracking is disabled and becomes visible again for eligible responses when tracking is enabled.
+
+```json
+{"isPaid":true,"paymentRevision":4}
+```
+
+`PATCH /api/events/:id/my-payment` accepts only these two fields and requires the current session, exact Origin, and CSRF token. The session identifies the response owner. The D1 write checks current access, order and RSVP eligibility, the event state, enabled tracking, and the supplied payment revision. Both PUBLISHED and CLOSED accept changes, including automatic closure at the response deadline. Eligible COMPLETED and CANCELLED responses show the saved status in read-only history.
+
+Success returns the saved `OwnResponseView`. A change advances `paymentRevision` by one and `paymentUpdatedAt` monotonically. A request with the current revision and saved status returns 200 without changing any fields. The event revision and RSVP revision are independent of a payment report. An obsolete revision returns `409 STALE_PAYMENT_REVISION` even when the requested status matches. Refresh `GET /api/events/:id/my-response` before choosing whether to apply the change again.
+
+An unavailable event returns the generic 404. Disabled tracking returns `403 PAYMENT_DISABLED`, an absent or ineligible response returns `403 PAYMENT_INELIGIBLE`, and a state that disallows updates returns `409 PAYMENT_CLOSED`. Payment reports are self-reported status updates. Existing obligation changes continue to apply the P01 revision and reset rules.
+
 ## Proposed dashboard DTO
 
 Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity and amount, payment account counts and percentage null when no GOING. Omit LINE user IDs. Restrict notes to the response owner and organizer. Pagination must preserve summary totals.
 
 ## Errors and confirmation
-`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.
+`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `PAYMENT_INELIGIBLE`, `PAYMENT_CLOSED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.

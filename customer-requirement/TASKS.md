@@ -29,7 +29,7 @@ All tasks start unchecked. Dependencies are phase-ordered unless noted. AC refer
 
 ## P4 — Payment and shared dashboard (FR-018–025, FR-028–029)
 - [ ] P01 — exact obligation comparison, response and menu price previews and confirmation, atomic payment resets, and a private return notice. AC-022–027/041/046/047/050. Local D1 and Chromium evidence is available. Implementation PR merge and remote D1 verification with the P02 payment route remain open. [Implementation and verification](../docs/implementation-plan/p01-reset-payment-when-obligation-changes.md)
-- [ ] P02 — self-reported paid/unpaid, revision check, CLOSED allowed, terminal disallowed; AC-019/020/021/028/031/039.
+- [ ] P02 — eligible participants report PAID or UNPAID on their own response. CLOSED accepts changes, terminal events show read-only status, and stale payment revisions require a refresh. AC-019/020/021/028/031/039 and P01 integration AC-041/047. [Implementation and verification](../docs/implementation-plan/p02-report-own-payment-status.md#verification) · [Issue #29](https://github.com/Capco-Thailand/LINE-appointment/issues/29)
 - [ ] P03 — participant/food/payment dashboard, GOING filters, unknown amounts, note privacy and live refresh; AC-014/017/018/029/039.
 - [ ] P04 — copy summaries, complete warning, history/read-only, cancel states; AC-036/037/038.
 - [ ] P05 — Thai accessibility/error/empty states, product analytics with minimization; FR coverage audit.

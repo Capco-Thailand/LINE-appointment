@@ -1,11 +1,11 @@
 import { and, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import { foodAmount, formatSatang, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
+import { foodAmount, formatSatang, type OwnPaymentInput, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
 import { eventResponses, events, foodOrders, menuItems, mutationGuards } from './db/schema.ts';
 import { eventDateTimeIso } from './event-drafts.ts';
 import { effectiveStatus, openResponsePredicate, writeTime } from './event-lifecycle.ts';
 import { publicationLocation } from './event-publication.ts';
-import { resetPayment } from './event-payment.ts';
+import { reportPayment, resetPayment } from './event-payment.ts';
 
 const maxSafe = Number.MAX_SAFE_INTEGER;
 export const maxResponseVersion = 8_640_000_000_000_000;
@@ -134,6 +134,26 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
     enablePaymentTracking: events.enablePaymentTracking,
   }).from(events).leftJoin(eventResponses, own).where(and(eventScope, session));
 
+  function writePayment({ isPaid, paymentRevision }: OwnPaymentInput, session: SQL) {
+    const eligibleEvent = db.select({ id: events.id }).from(events).where(and(
+      eventScope,
+      inArray(events.status, ['PUBLISHED', 'CLOSED']),
+      eq(events.enablePaymentTracking, true),
+    ));
+    const savedOrder = db.select({ id: foodOrders.id }).from(foodOrders)
+      .where(eq(foodOrders.responseId, eventResponses.id));
+    return db.update(eventResponses).set(reportPayment(isPaid)).where(and(
+      own,
+      eq(eventResponses.rsvpStatus, 'GOING'),
+      eq(eventResponses.paymentRevision, paymentRevision),
+      lt(eventResponses.paymentRevision, maxSafe),
+      ne(eventResponses.isPaid, isPaid),
+      exists(eligibleEvent),
+      exists(savedOrder),
+      session,
+    )).returning({ id: eventResponses.id });
+  }
+
   function write(input: RsvpInput, session: SQL, reviewed: ResponseSnapshot, food: ReturnType<typeof assessFood>) {
     const { rsvpStatus, guestCount, expectedRevision, confirmOrderRemoval } = input;
     const editOrders = food.changed === true;
@@ -227,7 +247,7 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
     ]).then((results) => results.at(-1) as ResponseSnapshot[]);
   }
 
-  return { snapshot, write };
+  return { snapshot, write, writePayment };
 }
 
 export type ResponseSnapshot = NonNullable<Awaited<ReturnType<ReturnType<ReturnType<typeof ownResponseQueries>['snapshot']>['get']>>>;
@@ -264,6 +284,11 @@ export function responseView(row: ResponseSnapshot): OwnResponseView {
       row.allowAdditionalGuests ? row.maxGuestsPerResponse ?? maxSafe : 1,
       capacity - row.otherPeople,
     )),
+    payment: row.enablePaymentTracking && own?.rsvpStatus === 'GOING' && row.hasOrders ? {
+      isPaid: own.isPaid,
+      paymentRevision: own.paymentRevision,
+      paymentUpdatedAt: eventDateTimeIso(own.paymentUpdatedAt),
+    } : null,
     paymentResetAt: row.enablePaymentTracking && own && !own.isPaid && own.paymentResetAt !== null
       && (own.paymentUpdatedAt === null || own.paymentResetAt >= own.paymentUpdatedAt)
       ? eventDateTimeIso(own.paymentResetAt) : null,

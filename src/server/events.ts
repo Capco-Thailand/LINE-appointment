@@ -16,7 +16,7 @@ import { menuColumns, menuKeys, menuView, priceImpactQueries, scopedMenuItem, va
 import { formatMenuPrice, type PricePreview } from '../shared/event-menu.ts';
 
 import { effectiveStatus, effectivelyClosedEvent, openResponsePredicate, writeTime } from './event-lifecycle.ts';
-import { isRsvpStatus, type FoodOrder, type ResponsePreview, type RsvpInput } from '../shared/event-response.ts';
+import { canReportPayment, isRsvpStatus, type FoodOrder, type ResponsePreview, type RsvpInput } from '../shared/event-response.ts';
 import {
   assessFood, maxResponseVersion, ownResponseQueries, proposedAmount, responsePaymentChanged, responseView, type ResponseSnapshot,
 } from './event-response.ts';
@@ -471,6 +471,35 @@ async function readOwnResponse(c: Context<ApiEnv>) {
   const { snapshot } = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
   const row = await snapshot().get();
   return row ? ownResponseResponse(c, row) : notFound(c);
+}
+
+async function saveOwnPayment(c: Context<ApiEnv>) {
+  const actorId = c.get('session').user.id;
+  const db = drizzle(c.env.DB);
+  const session = currentMutationSession(c, db);
+  const { snapshot, writePayment } = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
+  const body = await readEventInput(c);
+  if (!body || Object.keys(body).length !== 2 || typeof body.isPaid !== 'boolean' || !isRevision(body.paymentRevision)) {
+    if (!await snapshot(exists(session)).get()) return await session.get() ? notFound(c) : invalidMutationSession(c);
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+
+  const { isPaid, paymentRevision } = body;
+  const [changed, [row], [activeSession]] = await db.batch([writePayment({ isPaid, paymentRevision }, exists(session)), snapshot(), session]);
+  if (!changed.length && !activeSession) return invalidMutationSession(c);
+  if (!row) return notFound(c);
+  if (changed.length) return ownResponseResponse(c, row);
+  if (!canReportPayment(row.status)) return apiError(c, 409, 'PAYMENT_CLOSED', 'นัดหมายนี้แก้ไขสถานะการชำระเงินไม่ได้แล้ว');
+  if (!row.enablePaymentTracking) return apiError(c, 403, 'PAYMENT_DISABLED', 'ปิดการติดตามการชำระเงินแล้ว');
+  const { own } = row;
+  if (own?.rsvpStatus !== 'GOING' || !row.hasOrders) {
+    return apiError(c, 403, 'PAYMENT_INELIGIBLE', 'แจ้งสถานะได้เมื่อบันทึกคำตอบเข้าร่วมและมีรายการอาหาร');
+  }
+  if (own.paymentRevision !== paymentRevision) {
+    return apiError(c, 409, 'STALE_PAYMENT_REVISION', 'ข้อมูลการชำระเงินเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+  }
+  if (own.isPaid === isPaid) return ownResponseResponse(c, row);
+  return apiError(c, 409, 'STALE_PAYMENT_REVISION', 'ไม่สามารถบันทึกการเปลี่ยนแปลงเพิ่มเติมได้');
 }
 
 const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'expectedEventRevision', 'confirmOrderRemoval', 'foodOrders', 'confirmationToken']);
@@ -941,6 +970,7 @@ export const eventRoutes = new Hono<ApiEnv>()
   .get('/:id/my-response', requireSession, readOwnResponse)
   .post('/:id/my-response/preview', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
   .put('/:id/my-response', requireAuthenticatedMutation, limitConfirmedEventBody(true), saveOwnResponse)
+  .patch('/:id/my-payment', requireAuthenticatedMutation, limitEventBody, saveOwnPayment)
   .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);

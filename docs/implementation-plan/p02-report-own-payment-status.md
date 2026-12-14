@@ -3,14 +3,14 @@ title: 'P02 — Let eligible participants report their own payment status'
 type: feature
 ticket: 'p02-report-own-payment-status'
 created: '2026-12-14'
-status: draft
+status: built
 baseline_revision: '50dedb0d88ef83283c50924045dabdb91cbf630e'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/DESIGN.md, design/EXPERIENCE.md, design/page/response.html, customer-requirement/docs/API.md, customer-requirement/docs/SECURITY.md]
 ---
@@ -18,6 +18,8 @@ context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/
 **Ticket:** docs/tickets/p02-report-own-payment-status.md
 
 **Issue:** [#29](https://github.com/Capco-Thailand/LINE-appointment/issues/29)
+
+**Plan approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/29#issuecomment-7691739820
 
 <frozen-after-approval reason="Approved product intent">
 
@@ -74,7 +76,31 @@ Use the proposed `{isPaid, paymentRevision}` request. Treat payment revision as 
 
 ## Review Triage Log
 
+| Finding | Verdict and action |
+| --- | --- |
+| A disabled or ineligible response could still show cached payment status. | Medium, patched. Hide the affected payment view immediately and retain the recovery notice outside the hidden status. |
+| A fresh RSVP read could leave payment controls locked after a payment conflict. | Medium, patched. Reconcile the payment conflict on an accepted own-response snapshot without moving focus away from the RSVP action. |
+| The payment-first race stopped at stale confirmation. | Medium, patched. A new preview and confirmation now prove the stored payment resets when the unknown price becomes zero. Remote D1 follows in release verification. |
+| The earlier plan did not record a comparison with the reviewed payment reference. | Low, patched. Record the comparison at 320 and 1280 px with the browser evidence. |
+| The main decision log did not reflect confirmed eligibility and tracking behavior. | Low, patched. Record both decisions and retain the earlier P01 and food decisions. |
+| Local evidence is ignored by Git. | Low. Keep the local reports out of source control and use the Gathering quality artifact on the implementation PR as shareable evidence. |
+
 ## Verification
 
-- `npm run check` passes lint, strict types, Node tests and build.
-- `npm run test:routing` passes browser regressions. Archive the report and screenshots. Use an isolated synthetic preview if local development settings override its origin.
+- `node --test --test-name-pattern="P02 own" tests/event-access.test.mjs` failed before implementation because the eligible event's missing payment route returned 404. The scenario passed with the guarded route and private view.
+- `node --test --test-name-pattern="P02 concurrent" tests/event-access.test.mjs` failed before implementation at the same missing route. The production handlers passed both D1 commit orders after implementation. The organizer's reviewed update reports `STALE_CONFIRMATION` when a payment report commits first.
+- `npm run test:routing -- --grep P02` failed before the UI change at the missing payment region. Chromium passed after implementation. The browser report includes application and response mockup captures at 320 and 1280 px, keyboard focus feedback, and read-only history.
+- `npm run check` passed lint, strict typecheck, all 87 Node tests, and the production build. [Quality log](../../.wrangler/p02-verification/quality-final.log)
+- `npm run test:routing -- --config .wrangler/p02-verification/playwright.config.ts` passed all 62 scenarios after review in Chromium 159.0.8154.6 on 2026-12-14 against the P02 working tree based on `1ad4a7e3512bd714f217107d4a54fde7c94e79a6`. The default preview inherited the workspace development origin and rejected two anonymous mutation checks with 403. Both passed with the isolated synthetic origin. The final report passed its ZIP integrity check, SHA-256 `897d36c6a14e96ce7162d7caddbd7c2219ef6d26a8d9c776825ac5915e0e79c6`. [Browser report and screenshots](../../.wrangler/p02-verification/playwright-report-reviewed.zip) · [Default preview log](../../.wrangler/p02-verification/routing-default.log)
+- Compared the application and the approved Response mockup at 320 and 1280 px. Both place the payment panel after the RSVP form and show the same Thai heading, saved status, self-report copy, and action. The mockup uses a full-width action. The application uses a left-aligned action and shows a focused save confirmation above it. At 320 px the helper copy wraps inside both panels. Chromium verified no horizontal overflow at either width and a payment action of at least 44 px. [Response mockup](../../design/page/response.html) · [Focused browser report](../../.wrangler/p02-verification/review-browser-report/index.html)
+- The PR's shareable browser evidence is the `playwright-report` artifact uploaded by the Quality workflow. [Quality workflow](../../.github/workflows/quality.yml)
+
+| Criterion | Layer and scenario | Verified result |
+| --- | --- | --- |
+| AC-019/020/021 | Disposable D1 `P02 own` and Chromium `P02` | The eligible owner toggles both ways, including unknown and free orders. Each change advances the payment revision and timestamp. An eligible current-revision no-op preserves stored history. |
+| AC-028 | Disposable D1 `P02 own` and `P02 concurrent` | Identity fields are rejected. Inaccessible events stay private. An access grant or session revoked before the write prevents a mutation. Missing responses, non-GOING responses, and responses without orders cannot report a payment. |
+| AC-031 | Disposable D1 `P02 own` and Chromium `P02` | Explicit and deadline-derived CLOSED allow payment updates. COMPLETED and CANCELLED show eligible saved status and reject writes. |
+| AC-039 | Disposable D1 `P02 own`, `P02 concurrent`, and Chromium `P02` | Disabled tracking hides status and blocks writes. When disabled tracking is reported during a payment attempt, the browser hides saved status and the action immediately and offers a refresh. Turning tracking off at the write boundary and removing the last order preserve payment history. Re-enabling tracking restores the saved status. |
+| AC-041/047 | Disposable D1 `P02 concurrent` and Chromium `P02` | A stale revision conflicts even when the requested state matches. Both commit orders use the production payment and price routes. The price-first path leaves the response UNPAID and rejects the old revision. The payment-first path rejects the stale review, then a fresh confirmation of the unknown-to-zero price change resets PAID and advances the timestamp and revision. A failed D1 batch rolls back. The payment refresh preserves pending RSVP and food edits. An ordinary RSVP save or refresh can also restore the payment action while keeping focus on RSVP feedback. |
+
+Remote D1 verification remains open for the release-wide payment reset accuracy target. All database and browser checks for this plan used synthetic records.

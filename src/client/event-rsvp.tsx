@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { rsvpLabels, type OwnResponseView, type ResponsePreview, type RsvpInput } from '../shared/event-response.ts';
+import {
+  canReportPayment, rsvpLabels, type OwnPaymentInput, type OwnResponseView, type ResponsePreview, type RsvpInput,
+} from '../shared/event-response.ts';
 import type { EventStatus, RsvpStatus } from '../shared/my-events.ts';
 import { Amount, FoodFields, SavedFood, foodLines, foodQuantityId, quantityNumber, type FoodEdit } from './event-rsvp-food.tsx';
 import { formatEventTime, readEventSnapshot, type EventSnapshot } from './event-time.ts';
@@ -15,8 +17,13 @@ type Feedback = {
 };
 type ResponseResult<View = OwnResponseView> = { view: View; snapshot: EventSnapshot }
   | { status: number; code?: string; message?: string; fields?: Record<string, string> };
+type PaymentFeedback = Pick<Feedback, 'message' | 'error' | 'reload' | 'confirmedSave'> & {
+  availability?: 'hidden' | 'read-only';
+  focus?: false;
+};
 export type SnapshotAcceptance = 'accepted' | 'retry' | 'blocked';
 const savedMessage = 'บันทึกคำตอบแล้ว';
+const paymentSaved = 'บันทึกสถานะการชำระเงินแล้ว';
 
 type Props = {
   eventId: string;
@@ -32,7 +39,7 @@ function fromSaved(view: OwnResponseView): Draft {
 }
 
 async function requestResponse<View = OwnResponseView>(
-  url: string, csrfToken: string, input?: RsvpInput, method = 'PUT',
+  url: string, csrfToken: string, input?: RsvpInput | OwnPaymentInput, method = 'PUT',
 ): Promise<ResponseResult<View>> {
   try {
     const response = await fetch(url, {
@@ -59,18 +66,22 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const [draftEdits, setDraftEdits] = useState<Partial<Draft>>({});
   const [foodEdits, setFoodEdits] = useState(new Map<string, FoodEdit>());
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [paymentFeedback, setPaymentFeedback] = useState<PaymentFeedback | null>(null);
   const [confirm, setConfirm] = useState<{ input: RsvpInput; payment?: ResponsePreview } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'response' | 'payment' | null>(null);
+  const busy = operation !== null;
   const [loadingFailed, setLoadingFailed] = useState(false);
   const [closedByServer, setClosedByServer] = useState(false);
   const firstOption = useRef<HTMLInputElement>(null);
   const countField = useRef<HTMLInputElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
+  const paymentMessage = useRef<HTMLParagraphElement>(null);
   const confirmationTitle = useRef<HTMLHeadingElement>(null);
   const historyTitle = useRef<HTMLHeadingElement>(null);
   const readOnly = useRef<HTMLParagraphElement>(null);
   const focusedControl = useRef<HTMLElement | null>(null);
-  const url = '/api/events/' + encodeURIComponent(eventId) + '/my-response';
+  const eventUrl = '/api/events/' + encodeURIComponent(eventId);
+  const url = eventUrl + '/my-response';
   const open = eventStatus === 'PUBLISHED' && !closedByServer;
   const terminal = eventStatus === 'COMPLETED' || eventStatus === 'CANCELLED';
   const previouslyOpen = useRef(open);
@@ -82,17 +93,26 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const lines = view?.food ? foodLines(view.food, foodEdits) : [];
   const foodEditsHidden = draft?.status === 'GOING' && view?.food === null && foodEdits.size > 0;
 
-  const accept = useCallback(async (result: ResponseResult): Promise<SnapshotAcceptance> => {
+  const accept = useCallback(async (result: ResponseResult, fromRsvp = false): Promise<SnapshotAcceptance> => {
     if ('view' in result) {
       const accepted = await acceptSnapshot(result.view, result.snapshot);
       if (accepted !== 'accepted') return accepted;
       const current = latestResponse.current;
       if (current && (result.view.revision < current.view.revision
-        || (result.view.revision === current.view.revision
-          && (result.snapshot?.serverTime ?? 0) < (current.snapshot?.serverTime ?? 0)))) return 'accepted';
+        || (result.view.revision === current.view.revision && (
+          (result.snapshot?.serverTime ?? 0) < (current.snapshot?.serverTime ?? 0)
+          || (result.view.payment && current.view.payment
+            && result.view.payment.paymentRevision < current.view.payment.paymentRevision)
+        )))) return 'accepted';
       latestResponse.current = result;
       setView(result.view);
       setClosedByServer(false);
+      if (fromRsvp) {
+        setPaymentFeedback((previous) => {
+          if (!previous?.reload) return previous;
+          return previous.confirmedSave ? { message: paymentSaved, focus: false } : null;
+        });
+      }
       return 'accepted';
     }
     if (result.status === 401) refreshSession();
@@ -103,7 +123,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   useEffect(() => {
     let active = true;
     void requestResponse(url, csrfToken).then(async (result) => {
-      if (active && await accept(result) !== 'accepted' && active) setLoadingFailed(true);
+      if (active && await accept(result, true) !== 'accepted' && active) setLoadingFailed(true);
     });
     return () => { active = false; };
   }, [url, csrfToken, accept]);
@@ -124,12 +144,56 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     else if (feedback) message.current?.focus();
   }, [confirm, feedback]);
 
+  useEffect(() => {
+    if (paymentFeedback && paymentFeedback.focus !== false) paymentMessage.current?.focus();
+  }, [paymentFeedback]);
+
+  async function reconcile(result: ResponseResult, fromRsvp = false) {
+    let accepted = await accept(result, fromRsvp);
+    for (let reads = 0; reads < 2 && accepted === 'retry'; reads++) {
+      accepted = await accept(await requestResponse(url, csrfToken), fromRsvp);
+    }
+    return accepted;
+  }
+
+  async function updatePayment(input?: OwnPaymentInput) {
+    if (busy) return;
+    setOperation('payment');
+    try {
+      const result = input
+        ? await requestResponse(eventUrl + '/my-payment', csrfToken, input, 'PATCH')
+        : await requestResponse(url, csrfToken);
+      if ('view' in result && await reconcile(result) === 'accepted') {
+        setPaymentFeedback({ message: input || paymentFeedback?.confirmedSave ? paymentSaved : 'โหลดสถานะการชำระเงินล่าสุดแล้ว' });
+        return;
+      }
+      if (!('view' in result) && (result.status === 401 || result.status === 404)) {
+        await accept(result);
+        return;
+      }
+      if ((input && 'view' in result) || paymentFeedback?.confirmedSave) {
+        setPaymentFeedback({ message: paymentSaved + ' กรุณาดูข้อมูลล่าสุด', reload: true, confirmedSave: true });
+        return;
+      }
+      const code = 'view' in result ? undefined : result.code;
+      const availability = code === 'PAYMENT_DISABLED' || code === 'PAYMENT_INELIGIBLE' ? 'hidden'
+        : code === 'PAYMENT_CLOSED' ? 'read-only' : paymentFeedback?.availability;
+      setPaymentFeedback({
+        message: (!('view' in result) && result.message)
+          || (input ? 'บันทึกสถานะการชำระเงินไม่สำเร็จ กรุณาดูข้อมูลล่าสุด' : 'โหลดสถานะล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง'),
+        error: true, reload: true, availability,
+      });
+    } finally {
+      setOperation(null);
+    }
+  }
+
   async function refresh() {
-    setBusy(true);
+    setOperation('response');
     setConfirm(null);
     try {
       const result = await requestResponse(url, csrfToken);
-      if (await accept(result) === 'accepted') {
+      if (await accept(result, true) === 'accepted') {
         setLoadingFailed(false);
         setFeedback(feedback?.confirmedSave
           ? { message: savedMessage, confirmedSave: true }
@@ -140,12 +204,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
           : { message: 'โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', error: true, reload: true });
       }
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
   async function save(input: RsvpInput) {
-    setBusy(true);
+    setOperation('response');
     setConfirm(null);
     setFeedback(null);
     try {
@@ -153,10 +217,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       if ('view' in result) {
         setDraftEdits({});
         if (input.foodOrders || input.rsvpStatus !== 'GOING') setFoodEdits(new Map());
-        let accepted = await accept(result);
-        for (let reads = 0; reads < 2 && accepted === 'retry'; reads++) {
-          accepted = await accept(await requestResponse(url, csrfToken));
-        }
+        const accepted = await reconcile(result, true);
         setFeedback(accepted === 'accepted'
           ? { message: savedMessage, confirmedSave: true }
           : { message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true });
@@ -187,7 +248,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         || result.code === 'RESPONSES_CLOSED' || result.code === 'VALIDATION_FAILED' || result.code === 'INVALID_MENU';
       if (result.code === 'RESPONSES_CLOSED') {
         setClosedByServer(true);
-        await accept(await requestResponse(url, csrfToken));
+        await accept(await requestResponse(url, csrfToken), true);
       }
       const field = result.fields?.guestCount ? 'guestCount' : result.fields?.rsvpStatus ? 'rsvpStatus' : undefined;
       setFeedback({
@@ -195,7 +256,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         error: true, field, reload,
       });
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
@@ -261,13 +322,25 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   );
 
   const { response, eventDateTime, locationName, responseDeadline, summary, maxHeadcount } = view;
+  const hidePayment = paymentFeedback?.availability === 'hidden';
+  const payment = hidePayment ? null : view.payment;
   const eventInfo = [eventDateTime ? formatEventTime(eventDateTime) : null, locationName].filter(Boolean).join(' · ');
   const feedbackMessage = (
     <p id="rsvp-message" ref={message} tabIndex={-1} role={feedback?.error ? 'alert' : 'status'}
-      className={feedback?.error ? 'rsvp-error' : undefined}>{busy ? 'กำลังบันทึกหรือโหลดคำตอบ' : feedback?.message}</p>
+      className={feedback?.error ? 'rsvp-error' : undefined}>{operation === 'response' ? 'กำลังบันทึกหรือโหลดคำตอบ' : feedback?.message}</p>
   );
   const refreshAction = (
     <button className="rsvp-secondary" type="button" disabled={busy} onClick={() => void refresh()}>ดูข้อมูลล่าสุด</button>
+  );
+  const paymentFeedbackMessage = (
+    <p ref={paymentMessage} tabIndex={-1} role={paymentFeedback?.error && operation !== 'payment' ? 'alert' : 'status'}
+      className={paymentFeedback?.error && operation !== 'payment' ? 'rsvp-error' : undefined}>
+      {operation === 'payment' ? 'กำลังบันทึกหรือโหลดสถานะการชำระเงิน' : paymentFeedback?.message}
+    </p>
+  );
+  const paymentRefresh = paymentFeedback?.reload && (
+    <button className="rsvp-secondary" type="button" disabled={busy}
+      onClick={() => void updatePayment()}>ดูข้อมูลล่าสุด</button>
   );
 
   function change<Field extends keyof Draft>(field: Field, value: Draft[Field]) {
@@ -316,7 +389,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         <h2 id="rsvp-saved" ref={historyTitle} tabIndex={terminal ? -1 : undefined}>คำตอบล่าสุดของคุณ</h2>
         <p>{response ? rsvpLabels[response.rsvpStatus] + (response.rsvpStatus === 'GOING' ? ' · ' + response.guestCount + ' คน' : '') : 'ยังไม่ได้ตอบรับ'}</p>
         {response?.rsvpStatus === 'GOING' && view.food && <SavedFood food={view.food} />}
-        {view.paymentResetAt && <p className="access-notice" role="status">
+        {!hidePayment && view.paymentResetAt && <p className="access-notice" role="status">
           สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย เนื่องจากข้อมูลที่ใช้คำนวณยอดชำระเปลี่ยนไป
         </p>}
         {response && <p className="rsvp-muted">ส่งครั้งแรก {formatEventTime(response.createdAt)} · แก้ไขล่าสุด {formatEventTime(response.updatedAt)}</p>}
@@ -409,6 +482,25 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
           {(!open || feedback?.reload || foodEditsHidden) && refreshAction}
         </div>
       </form>}
+      {payment ? <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-payment">
+        <h2 id="rsvp-payment">สถานะการชำระเงินของคุณ</h2>
+        <p><strong>{payment.isPaid ? 'จ่ายแล้ว' : 'ยังไม่จ่าย'}</strong></p>
+        <p className="rsvp-muted">สถานะนี้มาจากการแจ้งของคุณเอง ระบบไม่ได้รับหรือยืนยันการโอนเงิน</p>
+        {paymentFeedbackMessage}
+        <div className="draft-actions">
+          {canReportPayment(eventStatus) && canReportPayment(view.effectiveStatus) && paymentFeedback?.availability !== 'read-only' &&
+            <button className="rsvp-secondary" type="button" disabled={busy || Boolean(confirm) || paymentFeedback?.reload}
+              onClick={() => void updatePayment({ isPaid: !payment.isPaid, paymentRevision: payment.paymentRevision })}>
+              {payment.isPaid ? 'แจ้งว่ายังไม่จ่าย' : 'แจ้งว่าจ่ายแล้ว'}
+            </button>}
+          {paymentRefresh}
+        </div>
+      </section> : paymentFeedback && (
+        <div className="rsvp-stack" role="group" aria-label="การอัปเดตสถานะการชำระเงิน">
+          {paymentFeedbackMessage}
+          {paymentRefresh && <div className="draft-actions">{paymentRefresh}</div>}
+        </div>
+      )}
     </div>
   );
 }
