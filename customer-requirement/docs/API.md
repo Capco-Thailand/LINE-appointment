@@ -22,7 +22,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | GET /events/:id/preview | O | Read-only draft snapshot, active menu and publication field errors |
 | POST /events/:id/publish | O | expectedRevision → EventView and invitation path |
 | GET /events/:id/share | V | Invitation path and share message fields for a previously published event |
-| POST /events/:id/duplicate | O | expectedRevision → 201 new DRAFT, no old response/date |
+| POST /events/:id/duplicate | O | expectedRevision → 201 independent DRAFT |
 | POST /events/:id/close | O | expectedRevision → CLOSED |
 | POST /events/:id/reopen | O | expectedRevision + deadline (null/future) → PUBLISHED |
 | POST /events/:id/complete | O | expectedRevision, confirmUnpaid if warning → COMPLETED |
@@ -93,6 +93,14 @@ Preview is a private read of the owner's draft. It returns the draft revision, e
 Publish verifies ownership, session, revision and required fields when it writes PUBLISHED status and the new invitation token. Invalid publication fields return `422 PUBLISH_VALIDATION_FAILED`. A stale preview or a draft already published by another request can return 409. Refresh the preview before retrying a draft. If the event was published, retrieve its existing link through the share endpoint.
 
 The share response provides a relative `invitationPath` and the title, timestamp and available location for the message. The saved map URL can supply the location if its name is absent. A03 access rules apply, including the eligibility of previously published cancelled or completed events. Canonical event and collection responses omit invitation tokens.
+
+## Duplicate a saved event
+
+An owner can copy an event in any lifecycle state using its current `expectedRevision`. The copy starts as a private DRAFT with a new ID, revision zero, new menu item IDs, and the allowed event details, restaurant fields, settings and menu values. The event date, response deadline, invitation, lifecycle timestamps and participant records start empty. The source event and menu stay as saved.
+
+Copying the event and its menu is one D1 operation. A stale revision returns `409 STALE_REVISION`. An optional `Idempotency-Key` uses the same format as draft creation and is scoped to the organizer and source event. Retrying with that key and the same expected revision returns 200 and the existing copy's current event view and canonical path. Reusing the key with another revision returns `409 IDEMPOTENCY_CONFLICT`.
+
+The organizer must set a new date and time before the copy can be published. Publication uses the usual checks and issues a distinct invitation.
 
 ## Other DTO examples
 ```json

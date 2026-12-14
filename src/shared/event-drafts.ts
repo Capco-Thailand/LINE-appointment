@@ -22,7 +22,7 @@ export type EventDraft = EventDraftFields & RestaurantDetails & {
   effectiveStatus: 'DRAFT';
   viewerRole: 'organizer';
   revision: number;
-  allowedActions: ['edit', 'manageRestaurantMenu'];
+  allowedActions: ['edit', 'manageRestaurantMenu', 'duplicate'];
 };
 
 export function isEventDraft(value: unknown): value is EventDraft {

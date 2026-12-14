@@ -63,3 +63,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Added the organizer preview and a publication write that checks draft fields, ownership, session and revision before issuing one stable invitation. Existing A03 access rules still govern shared event links.
 - Verified private preview, atomic publication, validation and authorization failures, concurrent requests, collision recovery, and controlled LINE and clipboard flows with D1 and Chromium. Live LINE devices and recipient RSVP remain D02 and R01. [O03 verification](../docs/implementation-plan/o03-publish-and-share-events.md#verification)
+
+### 2026-12-14 — O04 independent event drafts
+
+- Added owner-only event duplication across all lifecycle states. The atomic copy preserves allowed event details, settings and menu values, and starts with a new identity and empty schedule, invitation and participant history.
+- Verified protected source access, rollback on partial failures, idempotent recovery, independent edits, and distinct publication links through disposable D1 and controlled LINE Chromium scenarios. [O04 verification](../docs/implementation-plan/o04-duplicate-owned-events.md#verification)

@@ -355,3 +355,19 @@ body {
   cursor: default;
   opacity: .65;
 }
+
+.duplicate-event {
+  width: 100%;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid #b7c2b9;
+}
+
+.duplicate-event h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.duplicate-event button:disabled {
+  cursor: default;
+  opacity: .65;
+}

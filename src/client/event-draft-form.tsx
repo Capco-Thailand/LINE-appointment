@@ -121,6 +121,11 @@ export function EventDraftForm({ draft, csrfToken, refreshSession }: Props) {
   const { state } = useLocation();
   const homePath: unknown = state?.homePath;
   const returnHome = isHomePath(homePath) ? homePath : '/';
+  const copiedDraftNeedsDate = state?.copiedDraft === true && draft?.eventDateTime === null;
+
+  useEffect(() => {
+    if (copiedDraftNeedsDate) form.current?.querySelector<HTMLInputElement>('[name="date"]')?.focus();
+  }, [copiedDraftNeedsDate]);
 
   useEffect(() => {
     if (issue) (form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? summary.current)?.focus();
@@ -255,11 +260,12 @@ export function EventDraftForm({ draft, csrfToken, refreshSession }: Props) {
   function field(key: InputKey, label: string, type = 'text', required = false, disabled = false) {
     const error = issue?.fields?.[key];
     const id = 'draft-' + key;
+    const dateHelp = copiedDraftNeedsDate && (key === 'date' || key === 'time') ? 'draft-copy-date' : undefined;
     const props = {
       id, name: key, required, disabled,
       value: values[key],
       'aria-invalid': !!error || undefined,
-      'aria-describedby': error ? id + '-error' : undefined,
+      'aria-describedby': [error && id + '-error', dateHelp].filter(Boolean).join(' ') || undefined,
       onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const value = event.target.value;
         setValues((local) => ({ ...local, [key]: value }));
@@ -302,6 +308,12 @@ export function EventDraftForm({ draft, csrfToken, refreshSession }: Props) {
         <p className="home-status">ฉบับร่าง</p>
         <h1 id="draft-form-title">{draft ? 'แก้ไขแบบร่าง' : 'สร้างนัดหมาย'}</h1>
       </header>
+      {copiedDraftNeedsDate && (
+        <div className="access-notice">
+          <p role="status">สร้างสำเนาเป็นแบบร่างแล้ว</p>
+          <p id="draft-copy-date">กรอกวันและเวลาใหม่ก่อนเผยแพร่สำเนา</p>
+        </div>
+      )}
       <form ref={form} className="draft-form" noValidate onSubmit={(event) => void save(event)}>
         {issue && (
           <div className="draft-form-feedback">

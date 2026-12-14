@@ -5,7 +5,7 @@ import type { EventDraft } from '../shared/event-drafts.ts';
 import { canonicalEventPath } from '../shared/return-to.ts';
 import { apiError, type ApiEnv } from './api.ts';
 import { events } from './db/schema.ts';
-import { idempotencyKeyFormat, invalidRequest, isHttpUrl, isRevision, readEventInput, sha256 } from './event-input.ts';
+import { idempotencyKeyFormat, invalidRequest, isHttpUrl, isRevision, keyedEventId, readEventInput, sha256 } from './event-input.ts';
 import { restaurantColumns } from './event-restaurant.ts';
 
 export const draftColumns = {
@@ -23,7 +23,7 @@ export const draftColumns = {
   paymentInstructions: events.paymentInstructions,
 };
 
-const draftResponseColumns = { ...draftColumns, ...restaurantColumns, id: events.id, revision: events.revision };
+export const draftResponseColumns = { ...draftColumns, ...restaurantColumns, id: events.id, revision: events.revision };
 
 type DraftInput = Partial<Pick<typeof events.$inferInsert, keyof typeof draftColumns>>;
 type DraftRow = Pick<typeof events.$inferSelect, keyof typeof draftResponseColumns>;
@@ -42,7 +42,7 @@ export function draftEventView({ eventDatetime, responseDeadline, ...draft }: Dr
     status: 'DRAFT',
     effectiveStatus: 'DRAFT',
     viewerRole: 'organizer',
-    allowedActions: ['edit', 'manageRestaurantMenu'],
+    allowedActions: ['edit', 'manageRestaurantMenu', 'duplicate'],
   };
 }
 
@@ -108,11 +108,6 @@ function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, '
   return { input, fields };
 }
 
-async function keyedDraftId(organizerId: string, key: string) {
-  const hash = await sha256(JSON.stringify(['gathering:event-draft:create:v1', organizerId, key]));
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
-}
-
 export async function createEventDraft(c: Context<ApiEnv>) {
   const key = c.req.header('Idempotency-Key');
   const body = await readEventInput(c);
@@ -126,7 +121,7 @@ export async function createEventDraft(c: Context<ApiEnv>) {
 
   const organizerId = c.get('session').user.id;
   const db = drizzle(c.env.DB);
-  const id = key ? await keyedDraftId(organizerId, key) : crypto.randomUUID();
+  const id = key ? await keyedEventId(['gathering:event-draft:create:v1', organizerId, key]) : crypto.randomUUID();
   const createRequestHash = key ? await sha256(JSON.stringify(input)) : null;
   const now = Date.now();
   const insert = db.insert(events).values({
