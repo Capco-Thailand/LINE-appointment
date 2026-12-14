@@ -83,3 +83,9 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Added private food editing and read-only order history to the Thai RSVP form. D1 rechecks menu and order data in the same guarded write as the RSVP. The API calculates exact, partial and unknown amounts from integer satang.
 - Verified own-note access, unavailable-item recovery, disabled-feature preservation, concurrent menu changes and rollback with disposable D1 and Chromium. P01 retains the payment reset work. [R02 verification](../docs/implementation-plan/r02-order-food-with-exact-totals.md#verification)
+
+### 2026-12-14 — R03 atomic response edits and refresh
+
+- Equivalent stale retries return the persisted own response and current RSVP counts without advancing either revision. Concurrent edits with different selections still conflict. [Own RSVP API](docs/API.md#own-rsvp)
+- A confirmed save reconciles against a newer event with a fresh own-response read. If that read fails, the participant can retry the refresh separately. After a genuine conflict, refresh keeps the draft edits and applies the latest values to untouched fields.
+- The focused disposable D1 and Chromium checks cover duplicate and conflicting edits, identity and access, rollback, recovery, current counts and read-only history. [R03 verification](../docs/implementation-plan/r03-save-and-refresh-own-response.md#verification) · [Issue #33](https://github.com/Capco-Thailand/LINE-appointment/issues/33)

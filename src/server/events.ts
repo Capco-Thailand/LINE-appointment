@@ -472,7 +472,7 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
     if (!unchanged && view.expectedRevision !== expectedRevision) {
       return apiError(c, 409, 'STALE_REVISION', 'คำตอบของคุณเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
-    if (expectedEventRevision !== undefined && revision !== expectedEventRevision) {
+    if (!unchanged && expectedEventRevision !== undefined && revision !== expectedEventRevision) {
       return apiError(c, 409, 'STALE_REVISION', 'ข้อมูลนัดหมายหรือเมนูอาหารเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
     if (!unchanged && (revision >= Number.MAX_SAFE_INTEGER || (own && own.updatedAt >= maxResponseVersion))) {
