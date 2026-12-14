@@ -89,7 +89,7 @@ async function updatePrice(db, now, { eventId, menuId, priceSatang, eventRevisio
   return 200;
 }
 
-async function updatePayment(db, now, { eventId, userId, isPaid, paymentRevision }) {
+export async function updatePayment(db, now, { eventId, userId, isPaid, paymentRevision }) {
   await guardedWrite(db, eventId, now, {
     select: `SELECT 1 FROM event_responses JOIN events ON events.id = event_responses.event_id
       WHERE event_id = ? AND user_id = ? AND payment_revision = ? AND rsvp_status = 'GOING'

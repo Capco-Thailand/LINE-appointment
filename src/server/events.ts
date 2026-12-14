@@ -8,13 +8,20 @@ import { eventSnapshotHeader, isEventView, type EventCardPage, type EventStatus,
 import { eventAccess, eventResponses, events, menuItems, mutationGuards, sessions } from './db/schema.ts';
 import { canonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
 import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, updateEventDraft, utcDate, validateDraft } from './event-drafts.ts';
-import { idempotencyKeyFormat, invalidRequest, isRevision, keyedEventId, limitEventBody, readEventInput, sha256 } from './event-input.ts';
+import {
+  idempotencyKeyFormat, invalidRequest, isRevision, keyedEventId, limitConfirmedEventBody, limitEventBody, readEventInput, sha256,
+} from './event-input.ts';
 import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-restaurant.ts';
-import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
+import { menuColumns, menuKeys, menuView, priceImpactQueries, scopedMenuItem, validateMenu } from './event-menu.ts';
+import { formatMenuPrice, type PricePreview } from '../shared/event-menu.ts';
 
 import { effectiveStatus, effectivelyClosedEvent, openResponsePredicate, writeTime } from './event-lifecycle.ts';
-import { isRsvpStatus, type FoodOrder, type RsvpInput } from '../shared/event-response.ts';
-import { assessFood, maxResponseVersion, ownResponseQueries, responseView, type ResponseSnapshot } from './event-response.ts';
+import { isRsvpStatus, type FoodOrder, type ResponsePreview, type RsvpInput } from '../shared/event-response.ts';
+import {
+  assessFood, maxResponseVersion, ownResponseQueries, proposedAmount, responsePaymentChanged, responseView, type ResponseSnapshot,
+} from './event-response.ts';
+import { isConfirmationToken, paymentConfirmation, staleConfirmation } from './payment-confirmation.ts';
+import { resetPayment } from './event-payment.ts';
 import { duplicateStatements } from './event-duplicate.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
@@ -144,15 +151,63 @@ async function menuCreateIdentity(eventId: string, actorId: string, key: string,
 async function changeEventMenu(c: Context<ApiEnv>) {
   const menuId = c.req.param('menuId');
   const creating = menuId === undefined;
+  const previewing = !creating && c.req.method === 'POST';
   const key = creating ? c.req.header('Idempotency-Key') : undefined;
   if (key !== undefined && !idempotencyKeyFormat.test(key)) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
-  const edit = await readOrganizerEdit(c, menuKeys, key !== undefined);
+  const edit = await readOrganizerEdit(c, creating || previewing ? menuKeys : [...menuKeys, 'confirmationToken'], key !== undefined);
   if (edit.error) return edit.error;
-  const { actorId, event, expectedRevision, changes } = edit;
+  const { actorId, event, expectedRevision, changes: { confirmationToken, ...changes } } = edit;
+  if ((!creating && !Object.keys(changes).length) || (confirmationToken !== undefined && !isConfirmationToken(confirmationToken))) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
   const { input, fields } = validateMenu(changes, creating);
   if (Object.keys(fields).length) return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาตรวจสอบข้อมูลเมนู', fields);
 
   const db = drizzle(c.env.DB);
+  const session = currentMutationSession(c, db);
+  const impact = menuId !== undefined && input.priceSatang !== undefined
+    ? priceImpactQueries(db, event.id, menuId, input.priceSatang) : null;
+  const itemScope = menuId === undefined ? undefined : scopedMenuItem(event.id, menuId);
+  const readPriceReview = impact && db.select({
+    previousPrice: menuItems.priceSatang,
+    changesPrice: sql<boolean>`${impact.changesPrice}`.mapWith(Boolean),
+    state: impact.aggregate.state,
+    paidCount: impact.aggregate.paidCount,
+    count: impact.aggregate.count,
+    exhausted: impact.aggregate.exhausted,
+  }).from(events).innerJoin(menuItems, itemScope).crossJoin(impact.aggregate)
+    .where(and(writableEvent(event.id, actorId, expectedRevision), exists(session)));
+  const priceReview = readPriceReview ? await readPriceReview.get() : null;
+  if (readPriceReview && !priceReview) {
+    if (!await session.get()) return invalidMutationSession(c);
+    const current = await readAccessibleEvent(c.env.DB, event.id, actorId);
+    if (!current) return notFound(c);
+    const blocked = organizerEditError(c, current, actorId);
+    if (blocked) return blocked;
+    return current.revision !== expectedRevision ? staleOrganizerEdit(c) : notFound(c);
+  }
+  const affectedCount = priceReview?.changesPrice ? priceReview.count : 0;
+  if (affectedCount && priceReview!.exhausted) return staleOrganizerEdit(c);
+  const token = priceReview && ((previewing && affectedCount) || confirmationToken !== undefined)
+    ? await paymentConfirmation(c, 'price', [event.id, menuId, input], [
+      expectedRevision, priceReview.previousPrice, priceReview.changesPrice, priceReview.state,
+    ])
+    : null;
+  if (previewing) {
+    if (!priceReview || input.priceSatang === undefined) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+    const data: PricePreview = {
+      previousPrice: formatMenuPrice(priceReview.previousPrice),
+      price: formatMenuPrice(input.priceSatang),
+      affectedPaidCount: affectedCount ? priceReview.paidCount : 0,
+      affectedCount, confirmationToken: token,
+    };
+    return c.json({ data });
+  }
+  if (confirmationToken !== undefined && confirmationToken !== token) return staleConfirmation(c);
+  if (affectedCount && confirmationToken === undefined) {
+    return apiError(c, 409, 'PRICE_AFFECTS_PAYMENT', 'กรุณาตรวจสอบผลของการเปลี่ยนราคาก่อนยืนยัน');
+  }
+
   const identity = key === undefined ? undefined : await menuCreateIdentity(event.id, actorId, key, input);
   const scopedKey = identity && and(eq(menuItems.eventId, event.id),
     gte(menuItems.id, identity.prefix), lt(menuItems.id, identity.prefix + 'g'));
@@ -184,7 +239,13 @@ async function changeEventMenu(c: Context<ApiEnv>) {
   ));
   const guard = db.select({ id: events.id }).from(events).where(and(
     writableEvent(event.id, actorId, expectedRevision),
-    creating ? undefined : exists(editableMenuItem(db, event.id, menuId, input.priceSatang)),
+    exists(session),
+    lt(events.revision, Number.MAX_SAFE_INTEGER),
+    creating ? undefined : exists(db.select({ id: menuItems.id }).from(menuItems).where(itemScope)),
+    priceReview && impact ? exists(db.select({ id: menuItems.id }).from(menuItems).crossJoin(impact.aggregate)
+      .where(and(itemScope, sql`${menuItems.priceSatang} is ${priceReview.previousPrice}`,
+        sql`(${impact.changesPrice}) = ${Number(priceReview.changesPrice)}`,
+        eq(impact.aggregate.state, priceReview.state)))) : undefined,
     identity ? notExists(existingKey) : undefined,
     appending ? notExists(exhaustedOrder) : undefined,
   ));
@@ -197,10 +258,10 @@ async function changeEventMenu(c: Context<ApiEnv>) {
       displayOrder: input.displayOrder ?? sql`${nextOrder}`, createdAt: now, updatedAt: now,
     }).returning(menuColumns)
     : db.update(menuItems).set({ ...input, updatedAt: now })
-      .where(scopedMenuItem(event.id, menuId)).returning(menuColumns);
+      .where(itemScope).returning(menuColumns);
   const guardRow = eq(mutationGuards.operationId, operationId);
   // An ignored write must roll back the batch just like a failed precondition.
-  const checkLastWrite = () => db.update(mutationGuards).set({ ok: sql`changes()` }).where(guardRow);
+  const checkLastWrite = (count = 1) => db.update(mutationGuards).set({ ok: sql`changes() = ${count}` }).where(guardRow);
   try {
     const [, [item], , [saved]] = await db.batch([
       db.insert(mutationGuards).values({ operationId, ok: exists(guard) }),
@@ -209,6 +270,10 @@ async function changeEventMenu(c: Context<ApiEnv>) {
       db.update(events).set({ revision: sql`${events.revision} + 1`, updatedAt: now })
         .where(eq(events.id, event.id)).returning({ revision: events.revision }),
       checkLastWrite(),
+      ...(impact && affectedCount ? [
+        db.update(eventResponses).set(resetPayment()).where(impact.affected),
+        checkLastWrite(affectedCount),
+      ] : []),
       db.delete(mutationGuards).where(guardRow),
     ]);
     if (!item || !saved) throw new Error('Menu batch returned no saved row');
@@ -217,6 +282,7 @@ async function changeEventMenu(c: Context<ApiEnv>) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
     const replay = await replayCreate();
     if (replay) return replay;
+    if (!await session.get()) return invalidMutationSession(c);
     const current = await readAccessibleEvent(c.env.DB, event.id, actorId);
     if (!current) return notFound(c);
     const blocked = organizerEditError(c, current, actorId);
@@ -228,10 +294,11 @@ async function changeEventMenu(c: Context<ApiEnv>) {
     if (menuId !== undefined) {
       const item = await db.select({ id: menuItems.id }).from(menuItems).where(scopedMenuItem(event.id, menuId)).get();
       if (!item) return notFound(c);
-      const priceAllowed = await db.select({ id: events.id }).from(events).where(and(
-        eq(events.id, event.id), exists(editableMenuItem(db, event.id, menuId, input.priceSatang)),
-      )).get();
-      if (!priceAllowed) return apiError(c, 409, 'PRICE_AFFECTS_PAYMENT', 'เปลี่ยนราคาไม่ได้ เนื่องจากมีรายการสั่งซื้อที่ใช้ราคานี้');
+      const latestPrice = await readPriceReview?.get();
+      if (priceReview && latestPrice && (latestPrice.previousPrice !== priceReview.previousPrice
+        || latestPrice.state !== priceReview.state || latestPrice.changesPrice !== priceReview.changesPrice)) {
+        return staleConfirmation(c);
+      }
     }
     throw error;
   }
@@ -406,7 +473,7 @@ async function readOwnResponse(c: Context<ApiEnv>) {
   return row ? ownResponseResponse(c, row) : notFound(c);
 }
 
-const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'expectedEventRevision', 'confirmOrderRemoval', 'foodOrders']);
+const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'expectedEventRevision', 'confirmOrderRemoval', 'foodOrders', 'confirmationToken']);
 const foodOrderKeys = new Set(['menuItemId', 'quantity', 'notes']);
 
 function parseFoodOrders(orders: unknown[]): FoodOrder[] | null {
@@ -436,7 +503,9 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
   const actorId = c.get('session').user.id;
   const db = drizzle(c.env.DB);
   const session = currentMutationSession(c, db);
-  const queries = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
+  const eventId = c.req.param('id') ?? '';
+  const previewing = c.req.method === 'POST';
+  const queries = ownResponseQueries(db, eventId, actorId, canReadEvent(db, actorId));
   const body = await readEventInput(c);
   const row = await queries.snapshot(exists(session)).get();
   if (!row) return await session.get() ? notFound(c) : invalidMutationSession(c);
@@ -444,10 +513,11 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
   if (!body || Object.keys(body).some((key) => !rsvpKeys.has(key))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }
-  const { expectedRevision, expectedEventRevision, confirmOrderRemoval, rsvpStatus, foodOrders: rawOrders } = body;
+  const { expectedRevision, expectedEventRevision, confirmOrderRemoval, confirmationToken, rsvpStatus, foodOrders: rawOrders } = body;
   if ((expectedRevision !== null && !isRevision(expectedRevision))
     || (expectedEventRevision !== undefined && (!isRevision(expectedEventRevision) || rawOrders === undefined))
     || (confirmOrderRemoval !== undefined && typeof confirmOrderRemoval !== 'boolean')
+    || (confirmationToken !== undefined && (previewing || !isConfirmationToken(confirmationToken)))
     || (rawOrders !== undefined && !Array.isArray(rawOrders))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }
@@ -461,27 +531,26 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
   }
   const foodOrders = rawOrders === undefined ? undefined : parseFoodOrders(rawOrders);
   if (foodOrders === null) return invalidFood(c, 'เลือกแต่ละเมนูได้หนึ่งครั้งและระบุจำนวนเต็มตั้งแต่ 0 ขึ้นไป');
-  const input: RsvpInput = { expectedRevision, expectedEventRevision, rsvpStatus, guestCount, confirmOrderRemoval, foodOrders };
+  const input: RsvpInput = { expectedRevision, expectedEventRevision, rsvpStatus, guestCount, confirmOrderRemoval, foodOrders, confirmationToken };
+  const normalizedOrder = foodOrders?.filter(({ quantity }) => quantity > 0).sort((a, b) =>
+    a.menuItemId < b.menuItemId ? -1 : Number(a.menuItemId > b.menuItemId));
 
-  function explain(current: ResponseSnapshot, food: ReturnType<typeof assessFood>) {
-    const { own, enablePaymentTracking, allowAdditionalGuests, maxGuestsPerResponse, revision, hasOrders } = current;
+  async function explain(current: ResponseSnapshot, food: ReturnType<typeof assessFood>) {
+    const { own, enablePaymentTracking, allowAdditionalGuests, maxGuestsPerResponse, revision, hasOrders, foodJson } = current;
     const view = responseView(current);
     if (view.effectiveStatus !== 'PUBLISHED') return apiError(c, 409, 'RESPONSES_CLOSED', 'นัดหมายปิดรับคำตอบแล้ว');
     if (food.error) return invalidFood(c, food.error);
     const unchanged = own?.rsvpStatus === input.rsvpStatus && own.guestCount === input.guestCount && !food.changed;
-    if (!unchanged && view.expectedRevision !== expectedRevision) {
+    if ((previewing || !unchanged) && view.expectedRevision !== expectedRevision) {
       return apiError(c, 409, 'STALE_REVISION', 'คำตอบของคุณเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
-    if (!unchanged && expectedEventRevision !== undefined && revision !== expectedEventRevision) {
+    if ((previewing || !unchanged) && expectedEventRevision !== undefined && revision !== expectedEventRevision) {
       return apiError(c, 409, 'STALE_REVISION', 'ข้อมูลนัดหมายหรือเมนูอาหารเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
-    if (!unchanged && (revision >= Number.MAX_SAFE_INTEGER || (own && own.updatedAt >= maxResponseVersion))) {
+    const obligationChanged = responsePaymentChanged(current, input, food);
+    if (!unchanged && (revision >= Number.MAX_SAFE_INTEGER || (own && (own.updatedAt >= maxResponseVersion
+      || (obligationChanged && own.paymentRevision >= Number.MAX_SAFE_INTEGER))))) {
       return apiError(c, 409, 'STALE_REVISION', 'ไม่สามารถบันทึกการเปลี่ยนแปลงเพิ่มเติมได้');
-    }
-    const leaving = own?.rsvpStatus === 'GOING' && rsvpStatus !== 'GOING';
-    const reactivating = own && own.rsvpStatus !== 'GOING' && rsvpStatus === 'GOING' && (hasOrders || own.isPaid);
-    if (enablePaymentTracking && (leaving || reactivating || (own?.isPaid && food.affectsPayment))) {
-      return apiError(c, 409, 'PAYMENT_RESET_REQUIRED', 'คำตอบนี้มีผลต่อการชำระเงิน จึงยังเปลี่ยนไม่ได้');
     }
     if (rsvpStatus === 'GOING' && !allowAdditionalGuests && guestCount !== 1) {
       return invalidHeadcount(c, 'นัดหมายนี้รับเฉพาะตัวคุณ กรุณาระบุ 1 คน');
@@ -492,14 +561,32 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
     if (rsvpStatus === 'GOING' && input.guestCount > view.maxHeadcount) {
       return apiError(c, 409, 'CAPACITY_EXCEEDED', 'จำนวนคนเกินที่นั่งที่เหลือ กรุณาตรวจสอบข้อมูลล่าสุด');
     }
-    if (leaving && hasOrders && !confirmOrderRemoval) {
+    const removesOrders = own?.rsvpStatus === 'GOING' && rsvpStatus !== 'GOING' && hasOrders;
+    const needsConfirmation = enablePaymentTracking && obligationChanged;
+    const token = (previewing && needsConfirmation) || confirmationToken !== undefined
+      ? await paymentConfirmation(c, 'response',
+        [eventId, rsvpStatus, guestCount, normalizedOrder], [revision, own, foodJson, enablePaymentTracking, hasOrders])
+      : null;
+    if (previewing) {
+      const data: ResponsePreview = {
+        amount: proposedAmount(current, input), obligationChanged,
+        resetsPaid: needsConfirmation && own?.isPaid === true,
+        removesOrders, confirmationToken: token,
+      };
+      return c.json({ data });
+    }
+    if (confirmationToken !== undefined && confirmationToken !== token) return staleConfirmation(c);
+    if (unchanged) return ownResponseResponse(c, current);
+    if (needsConfirmation && confirmationToken === undefined) {
+      return apiError(c, 409, 'PAYMENT_RESET_REQUIRED', 'กรุณาตรวจสอบผลต่อการชำระเงินก่อนยืนยัน');
+    }
+    if (removesOrders && !confirmOrderRemoval) {
       return apiError(c, 409, 'CONFIRMATION_REQUIRED', 'กรุณายืนยันการล้างรายการอาหารของคุณ');
     }
-    if (unchanged) return ownResponseResponse(c, current);
   }
 
   const food = assessFood(row, input);
-  const blocked = explain(row, food);
+  const blocked = await explain(row, food);
   if (blocked) return blocked;
   try {
     const [saved] = await queries.write(input, exists(session), row, food);
@@ -509,10 +596,17 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
     const current = await queries.snapshot(exists(session)).get();
     if (!current) return await session.get() ? notFound(c) : invalidMutationSession(c);
-    const blockedAfterWrite = explain(current, assessFood(current, input));
+    const blockedAfterWrite = await explain(current, assessFood(current, input));
     if (blockedAfterWrite) return blockedAfterWrite;
     if (input.foodOrders && current.foodJson !== row.foodJson) {
       return apiError(c, 409, 'STALE_REVISION', 'เมนูอาหารเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+    }
+    if (responsePaymentChanged(row, input, food) && (
+      current.enablePaymentTracking !== row.enablePaymentTracking
+      || (['isPaid', 'paymentRevision', 'paymentUpdatedAt', 'paymentResetAt'] as const)
+        .some((key) => current.own?.[key] !== row.own?.[key])
+    )) {
+      return apiError(c, 409, 'STALE_REVISION', 'ข้อมูลการชำระเงินเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
     throw error;
   }
@@ -845,7 +939,8 @@ export const eventRoutes = new Hono<ApiEnv>()
     return event ? canonicalEventResponse(c, event, actorId) : notFound(c);
   })
   .get('/:id/my-response', requireSession, readOwnResponse)
-  .put('/:id/my-response', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
+  .post('/:id/my-response/preview', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
+  .put('/:id/my-response', requireAuthenticatedMutation, limitConfirmedEventBody(true), saveOwnResponse)
   .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
@@ -864,4 +959,5 @@ export const eventRoutes = new Hono<ApiEnv>()
   .get('/:id/share', requireSession, shareEvent)
   .get('/:id/menu', requireSession, listEventMenu)
   .post('/:id/menu', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
-  .patch('/:id/menu/:menuId', requireAuthenticatedMutation, limitEventBody, changeEventMenu);
+  .post('/:id/menu/:menuId/preview', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
+  .patch('/:id/menu/:menuId', requireAuthenticatedMutation, limitConfirmedEventBody(), changeEventMenu);

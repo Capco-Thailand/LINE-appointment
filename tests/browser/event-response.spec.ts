@@ -26,6 +26,7 @@ async function captureResponse(page: Page, info: TestInfo, ticket = 'R01', food 
   const original = page.viewportSize()!;
   try {
     await reference.goto(new URL('../../design/page/response.html', import.meta.url).href);
+    if (ticket === 'P01') await reference.getByLabel('ทดลองสถานการณ์ในต้นแบบ').selectOption('reset');
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await reference.setViewportSize({ width, height: 900 });
@@ -54,6 +55,96 @@ async function captureResponse(page: Page, info: TestInfo, ticket = 'R01', food 
     await reference.close();
   }
 }
+
+test('P01 own AC-022 and AC-041 reviews a paid order edit and departure', async ({ page, line, authDb }, info) => {
+  await line.mode('in-client');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน' })).toBeVisible();
+  const id = await line.seedUndatedDraft('นัดทดสอบเปลี่ยนยอดชำระ');
+  const itemId = crypto.randomUUID();
+  const responseId = crypto.randomUUID();
+  const { db } = authDb;
+  await db.batch([
+    db.prepare("UPDATE events SET status = 'PUBLISHED', published_at = 1 WHERE id = ?").bind(id),
+    db.prepare(`INSERT INTO menu_items (id,event_id,name,price_satang,display_order,created_at,updated_at)
+      VALUES (?,?,'ข้าวกะเพรา',8051,0,1,1)`).bind(itemId, id),
+    db.prepare(`INSERT INTO event_responses (id,event_id,user_id,rsvp_status,guest_count,is_paid,payment_revision,created_at,updated_at)
+      SELECT ?,id,organizer_id,'GOING',1,1,3,1,1 FROM events WHERE id = ?`).bind(responseId, id),
+    db.prepare(`INSERT INTO food_orders (id,response_id,menu_item_id,quantity,created_at,updated_at)
+      VALUES (?,?,?,1,1,1)`).bind(crypto.randomUUID(), responseId, itemId),
+  ]);
+  await page.goto('/events/' + id);
+  const form = page.getByRole('form', { name: formName });
+  const saved = page.getByRole('region', { name: savedName });
+  const save = form.getByRole('button', { name: saveName, exact: true });
+  const quantity = form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ });
+  const confirmation = form.getByRole('group', { name: 'ตรวจสอบผลต่อการชำระเงิน' });
+  const confirm = confirmation.getByRole('button', { name: 'ยืนยันและบันทึกคำตอบ' });
+  await quantity.fill('2');
+  await save.click();
+  await expect(confirmation.getByRole('heading')).toBeFocused();
+  await expect(confirmation).toContainText('฿161.02');
+  await expect(confirmation).toContainText('ยังไม่จ่าย');
+  await confirmation.getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(quantity).toHaveValue('2');
+  await expect(saved).toContainText('฿80.51');
+  await save.click();
+  await expect(confirm).toBeVisible();
+  await db.prepare('UPDATE event_responses SET payment_revision = 4 WHERE id = ?').bind(responseId).run();
+  await confirm.click();
+  await expect(form.getByRole('alert')).toBeFocused();
+  await expect(saved).toContainText('฿80.51');
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(quantity).toHaveValue('2');
+  await save.click();
+  await expect(confirm).toBeVisible();
+  const reference = await page.context().newPage();
+  try {
+    await reference.goto(new URL('../../design/page/response.html', import.meta.url).href);
+    await reference.getByLabel(/ข้าวกะเพรา ·/).fill('3');
+    const referenceConfirmation = reference.locator('#confirmation');
+    await expect(referenceConfirmation).toBeVisible();
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await reference.setViewportSize({ width, height: 900 });
+      for (const target of [page, reference]) expect(await target.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect((await confirm.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await info.attach(`P01 response confirmation at ${width} px`, { body: await confirmation.screenshot(), contentType: 'image/png' });
+      await info.attach(`P01 response confirmation reference at ${width} px`, {
+        body: await referenceConfirmation.screenshot(), contentType: 'image/png',
+      });
+    }
+  } finally {
+    await reference.close();
+  }
+  await confirm.click();
+  await expect(saved).toContainText('฿161.02');
+  await expect(saved.getByRole('status')).toContainText('สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย');
+  await captureResponse(page, info, 'P01');
+
+  await db.prepare('UPDATE event_responses SET is_paid = 1, payment_revision = payment_revision + 1 WHERE id = ?')
+    .bind(responseId).run();
+  await page.reload();
+  const decline = form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true });
+  await decline.check();
+  await save.click();
+  await expect(confirmation).toContainText('สถานะการชำระเงินเป็นยังไม่จ่าย');
+  await expect(confirmation).toContainText('จะล้างรายการอาหารที่คุณบันทึกไว้');
+  await screenshot(page, info, 'P01 departure warns of both payment reset and order removal');
+  await confirmation.getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(decline).toBeChecked();
+  await expect(saved).toContainText('฿161.02');
+  expect(await db.prepare('SELECT is_paid FROM event_responses WHERE id = ?').bind(responseId).first('is_paid')).toBe(1);
+
+  await save.click();
+  await confirm.click();
+  await expect(saved).toContainText('ไม่เข้าร่วม');
+  await expect(saved.getByRole('status')).toContainText('สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย');
+  expect(await db.prepare('SELECT count(*) AS count FROM food_orders WHERE response_id = ?')
+    .bind(responseId).first('count')).toBe(0);
+  await screenshot(page, info, 'P01 confirmed departure clears the order and resets payment');
+});
 
 test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', async ({ page, line, authDb }, info) => {
   const event = { id: crypto.randomUUID(), token: 'r02-fixture-orders-72NajG' };
@@ -504,6 +595,7 @@ test('R01 AC-013 AC-030 AC-032 AC-033 protects access and returns to an editable
 
 test('R01 Q-02 AC-029 confirms clearing only the reviewed orders and protects the current answer on cancellation', async ({ page, line, authDb }, info) => {
   const event = browserEvents.signIn;
+  await authDb.db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(event.id).run();
   await line.mode('in-client');
   await openInvitation(page, event);
   const form = page.getByRole('form', { name: formName });
@@ -520,12 +612,6 @@ test('R01 Q-02 AC-029 confirms clearing only the reviewed orders and protects th
       SELECT 'r01-ui-order',id,'r01-ui-menu',1,1,1 FROM event_responses WHERE event_id = ?`).bind(event.id),
   ]);
   await form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true }).check();
-  await save.click();
-  await expect(form.getByRole('alert')).toContainText('คำตอบนี้มีผลต่อการชำระเงิน');
-  await expect(saved).toContainText('เข้าร่วม · 1 คน');
-  await screenshot(page, info, 'R01 payment reset gate preserves the original answer');
-
-  await authDb.db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(event.id).run();
   await save.click();
   const confirm = form.getByRole('group', { name: 'ยืนยันการล้างรายการอาหาร' });
   await expect(confirm.getByRole('heading')).toBeFocused();

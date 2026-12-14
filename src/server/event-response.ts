@@ -1,10 +1,11 @@
-import { and, eq, exists, inArray, isNotNull, isNull, lt, ne, not, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { foodAmount, formatSatang, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
 import { eventResponses, events, foodOrders, menuItems, mutationGuards } from './db/schema.ts';
 import { eventDateTimeIso } from './event-drafts.ts';
 import { effectiveStatus, openResponsePredicate, writeTime } from './event-lifecycle.ts';
 import { publicationLocation } from './event-publication.ts';
+import { resetPayment } from './event-payment.ts';
 
 const maxSafe = Number.MAX_SAFE_INTEGER;
 export const maxResponseVersion = 8_640_000_000_000_000;
@@ -59,6 +60,22 @@ export function assessFood(row: ResponseSnapshot, input: RsvpInput) {
   return { changed, affectsPayment: unknownChanged || knownChange !== 0n || (hasUnknown && hadKnown !== hasKnown) };
 }
 
+export function responsePaymentChanged(row: ResponseSnapshot, input: RsvpInput, food: ReturnType<typeof assessFood>) {
+  if (!row.own) return false;
+  const wasGoing = row.own.rsvpStatus === 'GOING';
+  const going = input.rsvpStatus === 'GOING';
+  return wasGoing !== going || (going && food.affectsPayment === true);
+}
+
+export function proposedAmount(row: ResponseSnapshot, input: RsvpInput) {
+  if (!row.enableFoodOrdering || input.rsvpStatus !== 'GOING') return null;
+  const next = input.foodOrders && new Map(input.foodOrders.map((item) => [item.menuItemId, item.quantity]));
+  return foodAmount(foodRows(row).map(({ id, quantity, priceSatang }) => ({
+    quantity: (next ? next.get(id) : quantity) ?? 0,
+    price: priceSatang === null ? null : formatSatang(BigInt(priceSatang)),
+  })));
+}
+
 export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actorId: string, access: SQL | undefined) {
   const eventScope = and(eq(events.id, eventId), access);
   const own = and(eq(eventResponses.eventId, eventId), eq(eventResponses.userId, actorId));
@@ -108,6 +125,9 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
       createdAt: eventResponses.createdAt,
       updatedAt: eventResponses.updatedAt,
       isPaid: eventResponses.isPaid,
+      paymentRevision: eventResponses.paymentRevision,
+      paymentUpdatedAt: eventResponses.paymentUpdatedAt,
+      paymentResetAt: eventResponses.paymentResetAt,
     },
     hasOrders: hasOrders.mapWith(Boolean),
     foodJson,
@@ -120,24 +140,33 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
     const leaving = rsvpStatus !== 'GOING';
     const departure = eq(eventResponses.rsvpStatus, 'GOING');
     const revisionMatches = expectedRevision === null ? isNull(eventResponses.id) : eq(eventResponses.updatedAt, expectedRevision);
-    const needsPaymentReset = and(isNotNull(eventResponses.id), leaving ? departure
-      : or(and(not(departure), or(hasOrders, eq(eventResponses.isPaid, true))),
-        food.affectsPayment ? eq(eventResponses.isPaid, true) : undefined));
+    const changesPayment = responsePaymentChanged(reviewed, input, food);
+    const checkReviewedPayment = changesPayment || input.confirmationToken !== undefined;
     const canSave = joinOwn.where(and(
       eventScope,
       session,
       openResponsePredicate(),
       revisionMatches,
       input.expectedEventRevision === undefined ? undefined : eq(events.revision, input.expectedEventRevision),
+      input.confirmationToken === undefined ? undefined : and(
+        eq(events.revision, reviewed.revision), sql`${hasOrders} = ${Number(reviewed.hasOrders)}`,
+      ),
+      checkReviewedPayment ? and(
+        eq(events.enablePaymentTracking, reviewed.enablePaymentTracking),
+        sql`${eventResponses.paymentRevision} is ${reviewed.own?.paymentRevision ?? null}`,
+        sql`${eventResponses.isPaid} is ${reviewed.own ? Number(reviewed.own.isPaid) : null}`,
+        sql`${eventResponses.paymentUpdatedAt} is ${reviewed.own?.paymentUpdatedAt ?? null}`,
+        sql`${eventResponses.paymentResetAt} is ${reviewed.own?.paymentResetAt ?? null}`,
+      ) : undefined,
+      changesPayment ? lt(eventResponses.paymentRevision, maxSafe) : undefined,
       editOrders ? undefined : or(isNull(eventResponses.id), ne(eventResponses.rsvpStatus, rsvpStatus), ne(eventResponses.guestCount, guestCount)),
       // Verify that the food rules and payment impact were evaluated against the values current at write time.
-      input.foodOrders ? and(eq(events.enableFoodOrdering, true), sql`(${foodJson}) = ${reviewed.foodJson}`) : undefined,
+      input.foodOrders || input.confirmationToken !== undefined ? sql`(${foodJson}) is ${reviewed.foodJson}` : undefined,
       lt(events.revision, maxSafe),
       or(isNull(eventResponses.id), lt(eventResponses.updatedAt, maxResponseVersion)),
       leaving ? undefined : or(eq(events.allowAdditionalGuests, true), sql`${guestCount} = 1`),
       leaving ? undefined : or(isNull(events.maxGuestsPerResponse), sql`${guestCount} <= ${events.maxGuestsPerResponse}`),
       leaving ? undefined : sql`(${others}) <= min(coalesce(${events.maxParticipants}, ${maxSafe}), ${maxSafe}) - ${guestCount}`,
-      or(eq(events.enablePaymentTracking, false), not(needsPaymentReset!)),
       leaving && !confirmOrderRemoval ? notExists(orderQuery(true)) : undefined,
     ));
 
@@ -179,7 +208,10 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
         createdAt: writeTime, updatedAt: writeTime,
       }).onConflictDoUpdate({
         target: [eventResponses.eventId, eventResponses.userId],
-        set: { rsvpStatus, guestCount, updatedAt: sql`max(${eventResponses.updatedAt} + 1, ${writeTime})` },
+        set: {
+          rsvpStatus, guestCount, updatedAt: sql`max(${eventResponses.updatedAt} + 1, ${writeTime})`,
+          ...(changesPayment ? resetPayment() : {}),
+        },
       }),
       checkWrite(),
       ...(editOrders ? [
@@ -232,6 +264,9 @@ export function responseView(row: ResponseSnapshot): OwnResponseView {
       row.allowAdditionalGuests ? row.maxGuestsPerResponse ?? maxSafe : 1,
       capacity - row.otherPeople,
     )),
+    paymentResetAt: row.enablePaymentTracking && own && !own.isPaid && own.paymentResetAt !== null
+      && (own.paymentUpdatedAt === null || own.paymentResetAt >= own.paymentUpdatedAt)
+      ? eventDateTimeIso(own.paymentResetAt) : null,
     summary: {
       goingCount: Number.isSafeInteger(row.goingCount) ? row.goingCount : null,
       goingAccountCount: row.goingAccountCount,

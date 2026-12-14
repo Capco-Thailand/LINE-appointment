@@ -3,14 +3,14 @@ title: 'P01 — Reset payment status when the order obligation changes'
 type: feature
 ticket: 'p01-reset-payment-when-obligation-changes'
 created: '2026-12-14'
-status: draft
+status: built
 baseline_revision: '5b52b705b22433332a91297a6ed14d58b00a95e0'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/DESIGN.md, design/EXPERIENCE.md, design/page/response.html, design/page/organizer.html, customer-requirement/docs/API.md, customer-requirement/docs/TDD.md]
 ---
@@ -18,6 +18,8 @@ context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/
 **Ticket:** docs/tickets/p01-reset-payment-when-obligation-changes.md
 
 **Issue:** [#26](https://github.com/Capco-Thailand/LINE-appointment/issues/26)
+
+**Plan approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/26#issuecomment-7690865889
 
 <frozen-after-approval reason="Approved product intent">
 
@@ -71,9 +73,43 @@ Use the proposed POST preview routes and keep PUT/PATCH as the apply routes. Rec
 
 ## Plan Change Log
 
+- Added a server-side signing key per session. Migration `0006_p01_session_confirmation.sql` backfills existing sessions and supplies keys for sessions created during deployment. This keeps previews read-only and lets an unexpired session confirm after an upgrade.
+
 ## Review Triage Log
+
+| Finding | Verdict and action |
+| --- | --- |
+| An equivalent RSVP could accept an unrelated confirmation token. | Medium. Check an explicitly supplied token before returning an equivalent result. Keep the token-free R03 retry path. |
+| An unrelated RSVP could cause a 500 on a tracking-disabled departure. | Medium. Bind the exact event revision to reviewed confirmations and return a recoverable conflict for changed payment state. |
+| Near-limit preview payloads could fail on apply due to confirmation metadata. | Medium. Reserve bounded space for confirmation fields on apply and keep the preview limit. |
+| The backlog marked acceptance complete with remote evidence pending. | Low. Document the local result and leave remote D1 and P02 HTTP verification open. |
+| The UI tests did not exercise a departure that clears orders and resets PAID together. | Medium. Cover both warnings, cancellation, and confirmed departure in Chromium. |
+| Release-wide reset accuracy is not yet measured. | Deferred to release verification. Disposable D1 covers this ticket's acceptance cases. Remote D1 and the P02 payment route are tracked separately. |
 
 ## Verification
 
 - `npm run check` passes lint, strict types, Node tests and build.
 - `npm run test:routing` passes browser regressions. Archive the HTML report and screenshots. Use an isolated preview if local settings override its test origin.
+
+### Red-to-green evidence
+
+- The first `P01 own` and `P01 price` HTTP cases returned 404 at their missing POST preview routes. The final `node --test --test-name-pattern="P01 own" tests/event-access.test.mjs` and `node --test --test-name-pattern="P01 price" tests/event-access.test.mjs` runs passed two cases each against disposable D1. [Own-response log](../../.wrangler/p01-verification/p01-own.log) · [Organizer price log](../../.wrangler/p01-verification/p01-price.log)
+- `npm run test:routing -- --grep P01` initially failed because neither confirmation heading existed. Both scenarios passed in the isolated preview, including confirmation focus, cancel, same-count stale reviews, retained inputs and the reset notice. The browser tests capture the app and mockups at 320 and 1280 px. [Focused browser log](../../.wrangler/p01-verification/p01-browser.log)
+
+### Acceptance traceability
+
+| Criterion | Verification | Expected and observed outcome |
+| --- | --- | --- |
+| AC-022, AC-023 | Local D1 API, `P01 own` | Increases and decreases produce exact reviewed totals and reset PAID on confirmation. |
+| AC-024, AC-025 | Local D1 API, `P01 own AC-023–026 AC-046 AC-050` | Notes, headcount and substitutions with equal complete totals preserve both status and payment revision. |
+| AC-026, AC-050 | Local D1 API, `P01 own` and `P01 price AC-027 previews aggregate impact` | Unknown quantities and completeness change the obligation. Null and free are distinct. Unpaid changes advance the revision without creating a reset timestamp. |
+| AC-027 | Local D1 API, both `P01 price` cases. Chromium, `P01 price AC-027 and AC-041`. | Preview returns counts without writes or private rows. Confirm resets affected paid responses, advances affected unpaid revisions and preserves unaffected orders and payments. |
+| AC-041, AC-047 | Local D1 API, `P01 price AC-027 AC-041 AC-046 AC-047`. Chromium, both P01 cases. | Stale same-count reviews and altered proposals are rejected. The guarded synthetic payment write races in both commit orders. Remote D1 and the P02 HTTP payment route remain unverified. |
+| AC-046 | Local D1 API, second `P01 own` and `P01 price` cases | An injected failure rolls back the participant's departure and order removal. An ignored payment write rolls back the entire price and reset batch. |
+| P01 departure and private notice | Local D1 API, second `P01 own` and `P01 price` cases. Chromium, both P01 cases. | Departure requires reviewed payment and order-removal confirmation. Only the response owner sees a notice when a PAID reset occurred. |
+
+### Final local run
+
+- On 2026-12-14, the P01 working tree based on `831c18517bd5de0c25865faed3ceb263940ec357` passed `npm run check` after review with Node 26.7.0 and npm 11.19.0. Lint, strict typecheck, 85 Node tests and the production build passed. The migration regression used a cookie seeded before migration 0006 and confirmed an obligation without issuing a new session. [Quality log](../../.wrangler/p01-verification/quality.log)
+- `npm run test:routing -- --config .wrangler/p01-verification/playwright.config.ts` passed all 61 scenarios in Playwright 1.65.2 with Chromium 159.0.8154.6. The isolated preview used synthetic loopback settings after the default preview picked up the workspace's development origin. [Routing log](../../.wrangler/p01-verification/routing.log)
+- The complete HTML report archive contains the P01 application and reference captures at 320 and 1280 px. The final archive passed its ZIP integrity check. SHA-256 `a1ab947f784c0e0804cbcc284fbfaab5cdba388ef1c9e35d6e4bc2b89554bbf2`. [Browser report archive](../../.wrangler/p01-verification/playwright-report-reviewed.zip)

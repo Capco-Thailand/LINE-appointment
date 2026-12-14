@@ -1,4 +1,4 @@
-import { and, eq, notExists, or, sql } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { formatMenuPrice, parseMenuPrice, type MenuItem } from '../shared/event-menu.ts';
 import { eventResponses, events, foodOrders, menuItems } from './db/schema.ts';
@@ -56,21 +56,24 @@ export function scopedMenuItem(eventId: string, menuId: string) {
   return and(eq(menuItems.eventId, eventId), eq(menuItems.id, menuId));
 }
 
-export function editableMenuItem(db: DrizzleD1Database, eventId: string, menuId: string, priceSatang: number | null | undefined) {
-  const affectedOrder = db.select({ id: foodOrders.id }).from(foodOrders)
-    .innerJoin(eventResponses, eq(eventResponses.id, foodOrders.responseId))
-    .where(and(
-      eq(foodOrders.menuItemId, menuId),
-      eq(eventResponses.eventId, eventId),
-      eq(eventResponses.rsvpStatus, 'GOING'),
-    ));
-
-  return db.select({ id: menuItems.id }).from(menuItems).where(and(
-    scopedMenuItem(eventId, menuId),
-    priceSatang === undefined ? undefined : or(
-      eq(events.status, 'DRAFT'),
-      sql`${menuItems.priceSatang} is ${priceSatang}`,
-      notExists(affectedOrder),
-    ),
+export function priceImpactQueries(db: DrizzleD1Database, eventId: string, menuId: string, priceSatang: number | null) {
+  const selection = db.select({ id: foodOrders.id }).from(foodOrders).where(and(
+    eq(foodOrders.menuItemId, menuId), eq(foodOrders.responseId, eventResponses.id),
   ));
+  const affected = and(eq(eventResponses.eventId, eventId), eq(eventResponses.rsvpStatus, 'GOING'), exists(selection));
+  // A changed price alters each positive order's exact subtotal or whether an item has a known price.
+  const changesPrice = and(eq(events.status, 'PUBLISHED'), sql`${menuItems.priceSatang} is not ${priceSatang}`);
+  const aggregate = db.select({
+    state: sql<string>`json_group_array(json_array(
+      ${eventResponses.id}, cast(${eventResponses.paymentRevision} as text), ${eventResponses.isPaid},
+      ${eventResponses.paymentUpdatedAt}, ${eventResponses.paymentResetAt},
+      ${eventResponses.updatedAt}, cast(${foodOrders.quantity} as text)
+    ) order by ${eventResponses.id})`.as('state'),
+    paidCount: sql<number>`count(*) filter (where ${eventResponses.isPaid} = 1)`.as('paid_count'),
+    count: sql<number>`count(*)`.as('affected_count'),
+    exhausted: sql<number>`count(*) filter (where ${eventResponses.paymentRevision} >= ${Number.MAX_SAFE_INTEGER})`.as('exhausted'),
+  }).from(eventResponses).innerJoin(foodOrders, and(
+    eq(foodOrders.menuItemId, menuId), eq(foodOrders.responseId, eventResponses.id),
+  )).where(and(eq(eventResponses.eventId, eventId), eq(eventResponses.rsvpStatus, 'GOING'))).as('impact');
+  return { affected, changesPrice, aggregate };
 }

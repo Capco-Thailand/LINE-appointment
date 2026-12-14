@@ -20,6 +20,7 @@ export type AuthenticatedSession = {
   token: string;
   tokenHash: string;
   csrfTokenHash: string;
+  confirmationKey: string;
   expiresAt: number;
 };
 
@@ -94,6 +95,7 @@ async function lookupSession(c: Context<ApiEnv>, tokenHash: string) {
   return drizzle(c.env.DB)
     .select({
       user: publicUser, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, csrfTokenHash: sessions.csrfTokenHash,
+      confirmationKey: sessions.confirmationKey,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))

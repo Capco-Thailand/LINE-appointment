@@ -45,10 +45,15 @@ test('A02 verified sign-in and reload use a durable opaque session against dispo
   const { data } = JSON.parse(json);
   const user = { id: data.user.id, displayName: 'Synthetic LINE User', pictureUrl: null };
   assert.deepEqual(data, { user, csrfToken, returnTo: '/' });
-  assert.deepEqual((await db.prepare('SELECT * FROM sessions').all()).results, [{
+  const { confirmation_key: confirmationKey, ...sessionRow } = await db.prepare('SELECT * FROM sessions').first();
+  assert.match(confirmationKey, /^[0-9a-f]{64}$/);
+  assert.notEqual(confirmationKey, token);
+  assert.notEqual(confirmationKey, csrfToken);
+  assert.ok(!json.includes(confirmationKey));
+  assert.deepEqual(sessionRow, {
     token_hash: digest(token), user_id: user.id, csrf_token_hash: digest(csrfToken),
     created_at: now, expires_at: now + sessionSeconds * 1000, revoked_at: null,
-  }]);
+  });
 
   const loaded = await me(cookie);
   assert.equal(loaded.status, 200);
@@ -91,6 +96,42 @@ test('A02 verified sign-in and reload use a durable opaque session against dispo
   const expired = await me(replacement);
   assert.equal(expired.status, 401);
   assert.equal((await expired.json()).error.code, 'SESSION_EXPIRED');
+});
+
+test('P01 migration lets an existing session confirm a response without signing in again', async (t) => {
+  const token = 'f'.repeat(64);
+  const csrfToken = createHmac('sha256', token).update('gathering:session-csrf:v1').digest('hex');
+  const now = Date.now();
+  const { db, dispose } = await openDisposableD1(async (database, filename) => {
+    if (filename !== '0006_p01_session_confirmation.sql') return;
+    await database.batch([
+      database.prepare("INSERT INTO users (id,line_user_id,display_name,created_at,updated_at) VALUES ('legacy','legacy','Legacy',1,1)"),
+      database.prepare("INSERT INTO sessions (token_hash,user_id,csrf_token_hash,created_at,expires_at) VALUES (?,'legacy',?,?,?)")
+        .bind(digest(token), digest(csrfToken), now, now + sessionSeconds * 1000),
+      database.prepare(`INSERT INTO events (id,organizer_id,title,status,published_at,created_at,updated_at)
+        VALUES ('legacy-event','legacy','Legacy event','PUBLISHED',1,1,1)`),
+      database.prepare(`INSERT INTO event_responses (id,event_id,user_id,rsvp_status,guest_count,is_paid,created_at,updated_at)
+        VALUES ('legacy-response','legacy-event','legacy','GOING',1,1,1,1)`),
+    ]);
+  });
+  t.after(dispose);
+  const { confirmation_key: key } = await db.prepare('SELECT confirmation_key FROM sessions').first();
+  assert.match(key, /^[0-9a-f]{64}$/);
+  const app = createApp(() => createMockLineIdentityVerifier('test'));
+  const headers = { Origin: origin, Cookie: '__Host-gathering_session=' + token, 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json' };
+  const endpoint = origin + '/api/events/legacy-event/my-response';
+  const env = { DB: db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890' };
+  const proposal = { rsvpStatus: 'MAYBE', guestCount: 0, expectedRevision: 1 };
+  const review = await app.request(endpoint + '/preview', { method: 'POST', headers, body: JSON.stringify(proposal) }, env);
+  assert.equal(review.status, 200);
+  const raw = await review.text();
+  assert.ok(!raw.includes(key));
+  const { data: { confirmationToken } } = JSON.parse(raw);
+  const applied = await app.request(endpoint, { method: 'PUT', headers, body: JSON.stringify({ ...proposal, confirmationToken }) }, env);
+  assert.equal(applied.status, 200);
+  assert.equal(applied.headers.get('set-cookie'), null);
+  assert.deepEqual(await db.prepare("SELECT is_paid, payment_revision FROM event_responses WHERE id = 'legacy-response'").first(),
+    { is_paid: 0, payment_revision: 1 });
 });
 
 test('A02 logout requires the current session, exact Origin and session CSRF before revocation', async (t) => {
