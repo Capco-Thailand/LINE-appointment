@@ -118,7 +118,9 @@ While effectively CLOSED, PATCH accepts title, description, event date and time,
 {"rsvpStatus":"GOING","guestCount":2,"expectedRevision":null}
 ```
 
-`PUT /api/events/:id/my-response` requires the session, exact Origin and CSRF token. Use the `expectedRevision` from the viewer's GET or last save. This version belongs to the viewer's response and is null until the first save. The write checks current access, open PUBLISHED status, guest limits and remaining seats in the same transaction. `guestCount` includes the respondent and must be a positive integer for GOING. For MAYBE or NOT_GOING, send zero or omit it. An identical retry can return the current response without a new write.
+`PUT /api/events/:id/my-response` requires the session, exact Origin and CSRF token. Use the `expectedRevision` from the viewer's GET or last save. This version belongs to the viewer's response and is null until the first save. The write checks current access, open PUBLISHED status, guest limits and remaining seats in the same transaction. `guestCount` includes the respondent and must be a positive integer for GOING. For MAYBE or NOT_GOING, send zero or omit it. A substantive edit preserves `response.createdAt` and advances the own response and event revisions in the transaction.
+
+An equivalent retry returns `200` with the current persisted own-response view, including its current RSVP counts, even when the supplied own or event revision is stale. The RSVP status and headcount must match the persisted values. When supplied, the full positive food selection and its notes must also match. Omitting `foodOrders` keeps the existing selection. Normal request validation, current event access and response eligibility still apply. An equivalent retry performs no write and leaves both revisions unchanged.
 
 When a viewer moves from GOING to MAYBE or NOT_GOING with existing food orders, review the saved response version and send `confirmOrderRemoval: true` to clear those orders in the same transaction. Without confirmation the API returns `409 CONFIRMATION_REQUIRED`. `409 STALE_REVISION`, `CAPACITY_EXCEEDED`, and `RESPONSES_CLOSED` let the caller refresh the latest state.
 
@@ -136,7 +138,9 @@ The own-response view's `food` field contains `menu` (items with `id`, `name`, `
 
 `amount` is null until the viewer has a GOING response. For GOING, it contains `knownSubtotal`, `totalAmount`, `hasUnknownPrice`, and `unknownItemCount` (the number of selected menu items with no price). All monetary values are decimal baht strings with two decimal places or null. The server sums integer satang exactly. An empty order has subtotal and total `"0.00"`. Mixed orders have a known subtotal and a null total. If every selected price is unknown, both amounts are null.
 
-An RSVP and its food edits commit together. Clients displaying food prices, including the RSVP form, send `expectedEventRevision` with `foodOrders` using the top-level `revision` from the same view. This binds the save to the event the participant reviewed. If the event revision changes before the write, reload after `409 STALE_REVISION` and review current prices. Correct any selection rejected by `INVALID_MENU`. Existing callers may omit `expectedEventRevision`.
+An RSVP and its food edits commit together. Clients displaying food prices, including the RSVP form, send `expectedEventRevision` with `foodOrders` using the top-level `revision` from the same view. This binds a state-changing save to the event the participant reviewed. After `409 STALE_REVISION`, fetch the latest state and review current prices with any unsaved edits before resubmitting. Correct any selection rejected by `INVALID_MENU`. Existing callers may omit `expectedEventRevision`.
+
+If a successful PUT returns an own-response view behind a newer canonical event snapshot, fetch the latest authorized own-response view and RSVP counts with GET. If that read fails, the PUT is still confirmed and the refresh can be retried independently.
 
 Until P01, changes that require a payment reset return `409 PAYMENT_RESET_REQUIRED`. A note-only edit preserves payment state. For a paid response, the guard blocks changes to the known sum or unknown selections. It also blocks a switch between all-unknown and partly priced orders when adding or removing a free item leaves the known sum numerically unchanged.
 

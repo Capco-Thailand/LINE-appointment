@@ -25,7 +25,7 @@ All tasks start unchecked. Dependencies are phase-ordered unless noted. AC refer
 ## P3 — Participant (FR-013–017, FR-020)
 - [ ] R01 — event details, RSVP, guest rules, capacity and status/deadline atomic guards; AC-011/012/013/014/015/029/030/032/033/045.
 - [ ] R02 — select food, quantities, notes, inactive item behavior, exact totals and unknown warning; AC-009/010/016/017/040/050. [Implemented and verified locally](../docs/implementation-plan/r02-order-food-with-exact-totals.md#verification)
-- [ ] R03 — own response summary/edit and duplicate submit handling; atomic response+orders; show refresh on conflicts.
+- [ ] R03 — own response and order edits commit atomically. Verified equivalent retries, cross-account rejection, conflict recovery with draft edits, and confirmed-save reconciliation for AC-012 and AC-013. [Local verification](../docs/implementation-plan/r03-save-and-refresh-own-response.md#verification)
 
 ## P4 — Payment and shared dashboard (FR-018–025, FR-028–029)
 - [ ] P01 — pure payment signature/reset logic, response and menu price mutation preview + confirmation; AC-022–027/041/046/047/050. Integrate before enabling any order/price mutation with payment tracking.

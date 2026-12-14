@@ -2320,6 +2320,84 @@ function interceptRsvpBatch(db, beforeBatch) {
   };
 }
 
+test('R03 concurrent duplicate and conflicting own edits AC-012 AC-013', { timeout: 10_000 }, async (t) => {
+  const { db, owner, guest, outsider, grant, view, save, state } = await rsvpFixture(t);
+  const event = events.public;
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [['r03-rice', 1000]]);
+  const initial = await rsvpData(await save(event, guest, {
+    rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null,
+  }));
+  await db.prepare('UPDATE event_responses SET updated_at = ? WHERE event_id = ?')
+    .bind(Date.now() + 60_000, event.id).run();
+  const first = await rsvpData(await view(event));
+  const order = (quantity, notes = null) => [{ menuItemId: 'r03-rice', quantity, notes }];
+  const edit = (previous, guestCount, foodOrders) => ({
+    rsvpStatus: 'GOING', guestCount, foodOrders,
+    expectedRevision: previous.expectedRevision, expectedEventRevision: previous.revision,
+  });
+
+  async function race(firstEdit, secondEdit) {
+    const ready = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const pausedDb = interceptRsvpBatch(db, () => {
+      ready.resolve();
+      return resume.promise;
+    });
+    const delayed = save(event, guest, secondEdit, pausedDb);
+    let winner;
+    try {
+      await Promise.race([ready.promise, delayed.then(() => assert.fail('Edit never reached the guarded batch'))]);
+      winner = await rsvpData(await save(event, guest, firstEdit));
+    } finally {
+      resume.resolve();
+    }
+    return { winner, delayed: await delayed };
+  }
+
+  const input = edit(first, 2, order(2));
+  const duplicate = await race(input, input);
+  assert.deepEqual(await rsvpData(duplicate.delayed), duplicate.winner);
+  assert.deepEqual(await rsvpData(await save(event, guest, input)), duplicate.winner);
+  assert.deepEqual(await rsvpData(await view(event)), duplicate.winner);
+  const afterDuplicate = await state(event);
+  assert.equal(duplicate.winner.response.createdAt, initial.response.createdAt);
+  assert.equal(duplicate.winner.expectedRevision, first.expectedRevision + 1);
+  assert.equal(afterDuplicate.responses.length, 1);
+  assert.equal(afterDuplicate.responses[0].updated_at, duplicate.winner.expectedRevision);
+  assert.equal(afterDuplicate.event.revision, first.revision + 1);
+  assert.equal(afterDuplicate.orders.length, 1);
+  assert.equal(afterDuplicate.orders[0].response_id, afterDuplicate.responses[0].id);
+  assert.equal(afterDuplicate.orders[0].quantity, 2);
+
+  const conflict = await race(edit(duplicate.winner, 3, order(3, 'winner')), edit(duplicate.winner, 3, order(3, 'contender')));
+  assert.equal((await rsvpData(conflict.delayed, 409)).code, 'STALE_REVISION');
+  assert.deepEqual(await rsvpData(await view(event)), conflict.winner);
+  const final = await state(event);
+  assert.equal(final.event.revision, first.revision + 2);
+  assert.equal(final.responses.length, 1);
+  assert.equal(final.responses[0].guest_count, 3);
+  assert.equal(final.orders.length, 1);
+  assert.equal(final.orders[0].quantity, 3);
+  assert.equal(final.orders[0].notes, 'winner');
+  assert.deepEqual(final.guards, []);
+
+  const ownerSaved = await rsvpData(await save(event, owner, edit({
+    expectedRevision: null, revision: conflict.winner.revision,
+  }, 1, order(1, 'organizer order'))));
+  const beforeForgery = await state(event);
+  const ownerResponse = beforeForgery.responses.find(({ user_id }) => user_id === users.owner);
+  assert.ok(ownerResponse);
+  assert.ok(beforeForgery.orders.some(({ response_id, notes }) => response_id === ownerResponse.id && notes === 'organizer order'));
+  const forged = {
+    ...edit({ ...conflict.winner, revision: ownerSaved.revision }, 4, order(4)),
+    responseId: ownerResponse.id,
+  };
+  assert.equal((await rsvpData(await save(event, guest, forged), 400)).code, 'INVALID_REQUEST');
+  await assertPrivateNotFound(await save(event, outsider, edit(conflict.winner, 3, order(3, 'winner'))));
+  assert.deepEqual(await state(event), beforeForgery);
+});
+
 test('R01 capacity AC-011 AC-012 AC-014 AC-015 AC-045 serializes independent saves and same-account edits', { timeout: 10_000 }, async (t) => {
   const { db, owner, guest, outsider, grant, view, save, state } = await rsvpFixture(t);
   const event = events.public;

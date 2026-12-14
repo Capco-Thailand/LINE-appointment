@@ -32,6 +32,7 @@ test('A03 replaces the invite URL with canonical access without an RSVP', async 
   await expect(page).toHaveURL((url) => url.pathname === '/');
   await page.goForward();
   await expect(page).toHaveURL((url) => url.pathname === canonical);
+  await expect(page.getByRole('heading', { name: event.title, exact: true })).toBeVisible();
   const [reload] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api' + canonical),
     page.reload(),

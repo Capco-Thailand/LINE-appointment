@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { test as base, type Request as BrowserRequest } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createApp } from '../../src/server/worker.ts';
 import { seedBrowserEvents, seedHomeEvents } from './browser-events';
@@ -14,6 +14,7 @@ type LineBrowser = {
   failVerificationOnce: boolean;
   invalidCredentialOnce: boolean;
   unsafeReturnFromApi?: string;
+  afterEventResponse?: (request: BrowserRequest, response: Response) => Promise<Response>;
 };
 
 type BrowserAuthDb = Awaited<ReturnType<typeof openDisposableD1>>;
@@ -78,11 +79,14 @@ export const test = base.extend<{ line: LineBrowser }, { authDb: BrowserAuthDb }
       const origin = new URL(request.url()).origin;
       const isBootstrap = new URL(request.url()).pathname === '/api/auth/line';
       if (isBootstrap) line.bootstraps.push(request.postDataJSON());
-      const response = await worker.request(request.url(), {
+      let response = await worker.request(request.url(), {
         method: request.method(),
         headers: await request.allHeaders(),
         body: request.postData(),
       }, { DB: authDb.db, APP_ORIGIN: origin, LINE_CHANNEL_ID: '1234567890', ALLOW_INSECURE_LOCAL_SESSION_COOKIE: 'true' });
+      if (line.afterEventResponse && new URL(request.url()).pathname.startsWith('/api/events/')) {
+        response = await line.afterEventResponse(request, response);
+      }
       let body = await response.text();
       if (isBootstrap && line.unsafeReturnFromApi && response.ok) {
         const { data } = JSON.parse(body);

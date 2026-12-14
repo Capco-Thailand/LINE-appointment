@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
-import { EventRsvp } from './event-rsvp.tsx';
+import { EventRsvp, type SnapshotAcceptance } from './event-rsvp.tsx';
 import type { OwnResponseView } from '../shared/event-response.ts';
 import type { EventStatus } from '../shared/my-events.ts';
 import { EventDraftForm } from './event-draft-form.tsx';
@@ -116,21 +116,31 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     return true;
   }, []);
 
-  const acceptResponseSnapshot = useCallback(async (view: OwnResponseView, snapshot: EventSnapshot) => {
+  const acceptResponseSnapshot = useCallback(async (view: OwnResponseView, snapshot: EventSnapshot): Promise<SnapshotAcceptance> => {
     const current = latest.current;
-    if (current?.kind !== 'event' || view.revision < current.revision) return false;
+    if (current?.kind !== 'event') return 'blocked';
+    if (view.revision < current.revision) return 'retry';
     if (view.revision === current.revision) {
-      if ((snapshot?.serverTime ?? 0) < (current.snapshot?.serverTime ?? 0)) return false;
-      if (view.effectiveStatus === current.status && view.responseDeadline === current.responseDeadline) return true;
+      if ((snapshot?.serverTime ?? 0) < (current.snapshot?.serverTime ?? 0)) return 'retry';
+      if (view.effectiveStatus === current.status && view.responseDeadline === current.responseDeadline) return 'accepted';
     }
 
     const next = await requestEvent('event', segment, csrfToken);
-    if (next.kind === 'session') refreshSession();
-    if (next.kind === 'unavailable') acceptResult(next);
-    if (next.kind !== 'event' || next.revision < view.revision) return false;
+    if (next.kind === 'session') {
+      refreshSession();
+      return 'blocked';
+    }
+    if (next.kind === 'unavailable') {
+      acceptResult(next);
+      return 'blocked';
+    }
+    if (latest.current?.kind !== 'event') return 'blocked';
+    if (next.kind !== 'event') return 'blocked';
+    if (next.revision < view.revision) return 'retry';
     acceptResult(next);
     const canonical = latest.current;
-    return canonical?.kind === 'event' && canonical.revision === view.revision && canonical.status === view.effectiveStatus;
+    return canonical.revision === view.revision && canonical.status === view.effectiveStatus
+      && canonical.responseDeadline === view.responseDeadline ? 'accepted' : 'retry';
   }, [acceptResult, csrfToken, refreshSession, segment]);
 
   const reportUnavailable = useCallback(() => { acceptResult({ kind: 'unavailable' }); }, [acceptResult]);

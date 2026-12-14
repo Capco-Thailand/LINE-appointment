@@ -180,6 +180,169 @@ test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', as
   await screenshot(page, info, 'R02 restored food details in read-only history');
 });
 
+test('R03 reconciles saved response after a newer event snapshot AC-012', async ({ page, line, authDb }, info) => {
+  const event = { id: crypto.randomUUID(), token: 'r03-fixture-response-54KpmF' };
+  const menu = 'r03-ui-rice';
+  const db = authDb.db;
+  await line.mode('in-client');
+  await db.batch([
+    db.prepare(`INSERT INTO events (id, organizer_id, share_token, title, status, published_at,
+      enable_food_ordering, enable_payment_tracking, created_at, updated_at)
+      SELECT ?, organizer_id, ?, title, 'PUBLISHED', 1, 1, 0, 1, 1 FROM events WHERE id = ?`)
+      .bind(event.id, event.token, browserEvents.active.id),
+    db.prepare(`INSERT INTO menu_items (id,event_id,name,price_satang,display_order,created_at,updated_at)
+      VALUES (?,?,?,8050,0,1,1)`).bind(menu, event.id, 'ข้าวกะเพรา'),
+  ]);
+  await openInvitation(page, event);
+  const form = page.getByRole('form', { name: formName });
+  const saved = page.getByRole('region', { name: savedName });
+  const save = form.getByRole('button', { name: saveName, exact: true });
+  const refresh = form.getByRole('button', { name: refreshName });
+  const count = form.getByRole('spinbutton', { name: countName });
+  const rice = form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ });
+  const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ });
+  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await rice.fill('1');
+  await save.click();
+  await expect(saved).toContainText('เข้าร่วม · 1 คน');
+
+  const canonical = '/api/events/' + event.id;
+  const endpoint = canonical + '/my-response';
+  const advanceEvent = db.prepare('UPDATE events SET revision = revision + 1 WHERE id = ?').bind(event.id);
+  const changeCount = (guestCount: number) => db.prepare(
+    'UPDATE event_responses SET guest_count = ?, updated_at = updated_at + 1 WHERE event_id = ? AND user_id <> (SELECT organizer_id FROM events WHERE id = ?)',
+  ).bind(guestCount, event.id, event.id);
+  let puts = 0;
+  let reads = 0;
+  let failReconciliation = false;
+  let advancedCanonical = false;
+  line.afterEventResponse = async (request, reply) => {
+    const path = new URL(request.url()).pathname;
+    if (path === canonical && puts === 1 && !advancedCanonical) {
+      advancedCanonical = true;
+      await advanceEvent.run();
+    }
+    if (path !== endpoint) return reply;
+    if (request.method() === 'GET') {
+      reads++;
+      if (reads === 1) {
+        await db.batch([
+          db.prepare(`UPDATE event_responses SET guest_count = 3
+            WHERE event_id = ? AND user_id = (SELECT organizer_id FROM events WHERE id = ?)`).bind(event.id, event.id),
+          advanceEvent,
+        ]);
+      }
+      if (failReconciliation) return Response.json({}, { status: 503 });
+      return reply;
+    }
+    puts++;
+    if (puts === 1) {
+      expect(reply.status).toBe(200);
+      const { data }: { data: OwnResponseView } = await reply.clone().json();
+      expect(data.response?.guestCount).toBe(2);
+      await db.batch([
+        db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, guest_count, created_at, updated_at)
+          SELECT ?, id, organizer_id, 'GOING', 2, 1, 1 FROM events WHERE id = ?`).bind(crypto.randomUUID(), event.id),
+        changeCount(3), advanceEvent,
+      ]);
+    }
+    if (puts === 5) {
+      expect(reply.status).toBe(200);
+      await advanceEvent.run();
+    }
+    if (puts === 7) {
+      expect(reply.status).toBe(200);
+      await db.prepare("UPDATE events SET status = 'CANCELLED', cancelled_at = ?, revision = revision + 1 WHERE id = ?")
+        .bind(Date.now(), event.id).run();
+    }
+    return reply;
+  };
+
+  await count.fill('2');
+  await note.fill('แยกพริก');
+  await save.click();
+  await expect(saved).toContainText('เข้าร่วม · 3 คน');
+  await expect(saved).toContainText('แยกพริก');
+  await expect(page.getByText(/6 คน จาก 2 บัญชี/)).toBeVisible();
+  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
+  expect({ puts, reads }).toEqual({ puts: 1, reads: 2 });
+  await captureResponse(page, info, 'R03', true);
+
+  await note.fill('ไม่ใส่พริก');
+  await db.batch([
+    changeCount(4),
+    db.prepare('DELETE FROM food_orders WHERE menu_item_id = ?').bind(menu),
+    advanceEvent,
+  ]);
+  await save.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(saved).toContainText('เข้าร่วม · 3 คน');
+  await refresh.click();
+  await expect(saved).toContainText('เข้าร่วม · 4 คน');
+  await expect(count).toHaveValue('4');
+  await expect(rice).toHaveValue('0');
+  await expect(note).toHaveValue('ไม่ใส่พริก');
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('เลือกเมนูนี้อีกครั้งหรือลบหมายเหตุ');
+  expect({ puts, reads }).toEqual({ puts: 2, reads: 3 });
+  await screenshot(page, info, 'R03 pending note for an order removed by another session');
+  await rice.fill('2');
+
+  await db.prepare('CREATE TRIGGER r03_fail_order BEFORE INSERT ON food_orders BEGIN SELECT RAISE(IGNORE); END').run();
+  await save.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(note).toHaveValue('ไม่ใส่พริก');
+  await expect(saved.getByText(/หมายเหตุ/)).toHaveCount(0);
+  await screenshot(page, info, 'R03 rollback preserves the pending edit');
+  await db.prepare('DROP TRIGGER r03_fail_order').run();
+  await save.click();
+  await expect(saved).toContainText('ไม่ใส่พริก');
+
+  failReconciliation = true;
+  await count.fill('5');
+  await save.click();
+  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด');
+  await expect(save).toBeDisabled();
+  expect({ puts, reads }).toEqual({ puts: 5, reads: 4 });
+  await screenshot(page, info, 'R03 confirmed save with a failed reconciliation read');
+  await refresh.click();
+  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง');
+  await expect(save).toBeDisabled();
+  expect({ puts, reads }).toEqual({ puts: 5, reads: 5 });
+  failReconciliation = false;
+  await refresh.click();
+  await expect(saved).toContainText('เข้าร่วม · 5 คน');
+  await expect(page.getByText(/8 คน จาก 2 บัญชี/)).toBeVisible();
+  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
+  expect({ puts, reads }).toEqual({ puts: 5, reads: 6 });
+
+  await count.fill('6');
+  await db.batch([
+    db.prepare(`UPDATE event_responses SET rsvp_status = 'MAYBE', guest_count = 0, updated_at = updated_at + 1
+      WHERE event_id = ? AND user_id <> (SELECT organizer_id FROM events WHERE id = ?)`).bind(event.id, event.id),
+    db.prepare('DELETE FROM food_orders WHERE menu_item_id = ?').bind(menu),
+    advanceEvent,
+  ]);
+  await save.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await refresh.click();
+  await expect(saved).toContainText('ยังไม่แน่ใจ');
+  await expect(form.getByRole('radio', { name: 'เข้าร่วม', exact: true })).toBeChecked();
+  await expect(count).toHaveValue('6');
+  failReconciliation = true;
+  await save.click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText('บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด', { exact: true })).toBeVisible();
+  expect({ puts, reads }).toEqual({ puts: 7, reads: 8 });
+  failReconciliation = false;
+  await page.getByRole('button', { name: refreshName }).click();
+  await expect(saved).toContainText('เข้าร่วม · 6 คน');
+  await expect(page.getByText(/9 คน จาก 2 บัญชี/)).toBeVisible();
+  await expect(page.getByText('บันทึกคำตอบแล้ว', { exact: true })).toBeVisible();
+  expect({ puts, reads }).toEqual({ puts: 7, reads: 9 });
+  await screenshot(page, info, 'R03 confirmed save reconciles into read-only history');
+});
+
 test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity and saves their own RSVP', async ({ page, line, authDb }, info) => {
   const event = browserEvents.active;
   await line.mode('in-client');

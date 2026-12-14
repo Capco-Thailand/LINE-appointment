@@ -19,6 +19,7 @@ export function foodLines(food: ResponseFood, edits: ReadonlyMap<string, FoodEdi
       notes: edit?.notes ?? order?.notes ?? '',
       savedQuantity: order?.quantity ?? 0,
       savedNotes: order?.notes ?? '',
+      pendingNoteWithoutOrder: !order && edit?.quantity === undefined && Boolean(edit?.notes),
     };
   });
 }
@@ -85,7 +86,7 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
         ? <p className="rsvp-muted">ใส่ 0 เพื่อไม่เลือกเมนูนั้น</p>
         : <p className="rsvp-muted">ยังไม่มีเมนูอาหารให้เลือก</p>}
       {lines.map((line) => {
-        const { item, quantity, notes, savedQuantity } = line;
+        const { item, quantity, notes, savedQuantity, pendingNoteWithoutOrder } = line;
         const id = foodQuantityId(item.id);
         const invalid = invalidId === item.id;
         const unavailableId = item.isActive ? '' : id + '-unavailable';
@@ -100,11 +101,14 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
               aria-invalid={invalid || undefined}
               aria-describedby={[unavailableId, invalid ? 'rsvp-message' : ''].filter(Boolean).join(' ') || undefined}
               onChange={(event) => onChange(line, 'quantity', event.currentTarget.value)} />
-            {Number(quantity) > 0 && (
+            {(Number(quantity) > 0 || pendingNoteWithoutOrder) && (
               <>
                 <label htmlFor={id + '-note'}>หมายเหตุสำหรับ{item.name} (ไม่บังคับ)</label>
+                {pendingNoteWithoutOrder && <p className="rsvp-muted" id={id + '-pending-note'}>
+                  หมายเหตุนี้ยังไม่ได้บันทึก เพราะไม่มีเมนูนี้ในรายการที่เลือก
+                </p>}
                 <textarea className="rsvp-food-note" id={id + '-note'} rows={2} value={notes}
-                  aria-describedby="rsvp-note-visibility"
+                  aria-describedby={pendingNoteWithoutOrder ? id + '-pending-note' : 'rsvp-note-visibility'}
                   onChange={(event) => onChange(line, 'notes', event.currentTarget.value)} />
               </>
             )}
