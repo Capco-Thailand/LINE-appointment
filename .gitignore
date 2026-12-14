@@ -6,6 +6,7 @@ dist/
 !.dev.vars.example
 .env
 .env.*
+!.env.cloudflare.example
 *.tsbuildinfo
 playwright-report/
 test-results/
