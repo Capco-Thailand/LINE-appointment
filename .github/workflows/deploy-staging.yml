@@ -4,6 +4,14 @@ on:
   pull_request_target:
     branches: [main]
     types: [closed]
+    paths:
+      - 'src/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'wrangler.jsonc'
+      - 'index.html'
 
 permissions:
   contents: read
