@@ -1,13 +1,63 @@
 import { and, eq, exists, inArray, isNotNull, isNull, lt, ne, not, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import type { OwnResponseView, RsvpInput } from '../shared/event-response.ts';
-import { eventResponses, events, foodOrders, mutationGuards } from './db/schema.ts';
+import { foodAmount, formatSatang, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
+import { eventResponses, events, foodOrders, menuItems, mutationGuards } from './db/schema.ts';
 import { eventDateTimeIso } from './event-drafts.ts';
 import { effectiveStatus, openResponsePredicate, writeTime } from './event-lifecycle.ts';
 import { publicationLocation } from './event-publication.ts';
 
 const maxSafe = Number.MAX_SAFE_INTEGER;
 export const maxResponseVersion = 8_640_000_000_000_000;
+
+type FoodRow = {
+  id: string;
+  name: string;
+  priceSatang: string | null;
+  isActive: 0 | 1;
+  quantity: number | null;
+  notes: string | null;
+};
+
+function foodRows(row: ResponseSnapshot): FoodRow[] {
+  return row.foodJson === null ? [] : JSON.parse(row.foodJson);
+}
+
+export function assessFood(row: ResponseSnapshot, input: RsvpInput) {
+  if (!input.foodOrders) return { changed: false, affectsPayment: false };
+  if (!row.enableFoodOrdering || input.rsvpStatus !== 'GOING') return { error: 'คำตอบนี้ไม่สามารถแก้ไขรายการอาหารได้' };
+  const rows = foodRows(row);
+  const byId = new Map(rows.map((item) => [item.id, item]));
+  const next = new Map(input.foodOrders.map((item) => [item.menuItemId, item]));
+  for (const { menuItemId, quantity } of input.foodOrders) {
+    const item = byId.get(menuItemId);
+    if (!item) return { error: 'มีรายการอาหารที่ไม่อยู่ในเมนูของนัดหมายนี้' };
+    if (!item.isActive && quantity > (item.quantity ?? 0)) {
+      return { error: 'เมนูที่ปิดขายแล้วลดจำนวนหรือนำออกได้เท่านั้น' };
+    }
+  }
+  let changed = false;
+  let unknownChanged = false;
+  let hasUnknown = false;
+  let hadKnown = false;
+  let hasKnown = false;
+  let knownChange = 0n;
+  for (const item of rows) {
+    const requested = next.get(item.id);
+    const quantity = requested?.quantity ?? 0;
+    const previous = item.quantity ?? 0;
+    const notes = quantity > 0 ? requested?.notes ?? null : null;
+    changed ||= quantity !== previous || notes !== item.notes;
+    if (item.priceSatang === null) {
+      unknownChanged ||= quantity !== previous;
+      hasUnknown ||= quantity > 0;
+    } else {
+      hadKnown ||= previous > 0;
+      hasKnown ||= quantity > 0;
+      if (quantity !== previous) knownChange += (BigInt(quantity) - BigInt(previous)) * BigInt(item.priceSatang);
+    }
+  }
+  return { changed, affectsPayment: unknownChanged || knownChange !== 0n || (hasUnknown && hadKnown !== hasKnown) };
+}
 
 export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actorId: string, access: SQL | undefined) {
   const eventScope = and(eq(events.id, eventId), access);
@@ -24,6 +74,17 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
     .innerJoin(eventResponses, eq(eventResponses.id, foodOrders.responseId))
     .where(and(own, goingOnly ? eq(eventResponses.rsvpStatus, 'GOING') : undefined));
   const hasOrders = exists(orderQuery(false));
+  const ownIds = db.select({ id: eventResponses.id }).from(eventResponses).where(own);
+  // Keep menu eligibility, prices and the viewer's order in the same SQLite snapshot.
+  const foodJson = sql<string | null>`case when ${events.enableFoodOrdering} then (
+    select json_group_array(json_object(
+      'id', ${menuItems.id}, 'name', ${menuItems.name}, 'priceSatang', cast(${menuItems.priceSatang} as text),
+      'isActive', ${menuItems.isActive}, 'quantity', ${foodOrders.quantity}, 'notes', ${foodOrders.notes}
+    ) order by ${menuItems.displayOrder}, ${menuItems.id})
+    from ${menuItems}
+    left join ${foodOrders} on ${foodOrders.menuItemId} = ${menuItems.id} and ${foodOrders.responseId} in (${ownIds})
+    where ${menuItems.eventId} = ${eventId}
+  ) end`;
   const snapshot = (session?: SQL) => db.select({
     now: writeTime,
     status: events.status,
@@ -49,22 +110,28 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
       isPaid: eventResponses.isPaid,
     },
     hasOrders: hasOrders.mapWith(Boolean),
+    foodJson,
     enablePaymentTracking: events.enablePaymentTracking,
   }).from(events).leftJoin(eventResponses, own).where(and(eventScope, session));
 
-  function write(input: RsvpInput, session: SQL) {
+  function write(input: RsvpInput, session: SQL, reviewed: ResponseSnapshot, food: ReturnType<typeof assessFood>) {
     const { rsvpStatus, guestCount, expectedRevision, confirmOrderRemoval } = input;
+    const editOrders = food.changed === true;
     const leaving = rsvpStatus !== 'GOING';
     const departure = eq(eventResponses.rsvpStatus, 'GOING');
     const revisionMatches = expectedRevision === null ? isNull(eventResponses.id) : eq(eventResponses.updatedAt, expectedRevision);
     const needsPaymentReset = and(isNotNull(eventResponses.id), leaving ? departure
-      : and(not(departure), or(hasOrders, eq(eventResponses.isPaid, true))));
+      : or(and(not(departure), or(hasOrders, eq(eventResponses.isPaid, true))),
+        food.affectsPayment ? eq(eventResponses.isPaid, true) : undefined));
     const canSave = joinOwn.where(and(
       eventScope,
       session,
       openResponsePredicate(),
       revisionMatches,
-      or(isNull(eventResponses.id), ne(eventResponses.rsvpStatus, rsvpStatus), ne(eventResponses.guestCount, guestCount)),
+      input.expectedEventRevision === undefined ? undefined : eq(events.revision, input.expectedEventRevision),
+      editOrders ? undefined : or(isNull(eventResponses.id), ne(eventResponses.rsvpStatus, rsvpStatus), ne(eventResponses.guestCount, guestCount)),
+      // Verify that the food rules and payment impact were evaluated against the values current at write time.
+      input.foodOrders ? and(eq(events.enableFoodOrdering, true), sql`(${foodJson}) = ${reviewed.foodJson}`) : undefined,
       lt(events.revision, maxSafe),
       or(isNull(eventResponses.id), lt(eventResponses.updatedAt, maxResponseVersion)),
       leaving ? undefined : or(eq(events.allowAdditionalGuests, true), sql`${guestCount} = 1`),
@@ -79,6 +146,30 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
     const checkWrite = () => db.update(mutationGuards).set({ ok: sql`changes()` }).where(guard);
     const departingResponses = db.select({ id: eventResponses.id }).from(eventResponses).where(and(own, departure));
     const clearOrders = leaving && confirmOrderRemoval;
+    const requestedOrders = sql`json_each(${JSON.stringify(input.foodOrders?.filter(({ quantity }) => quantity > 0)
+      .map((item) => ({ ...item, id: crypto.randomUUID() })) ?? [])})`;
+    const requestedId = sql<string>`json_extract(value, '$.menuItemId')`;
+    const requestedQuantity = sql<number>`json_extract(value, '$.quantity')`;
+    const requestedNotes = sql<string | null>`json_extract(value, '$.notes')`;
+    const storedId = sql<string>`(${ownIds})`;
+    const isRetained = db.select({ id: requestedId }).from(requestedOrders).where(eq(requestedId, foodOrders.menuItemId));
+    const outsideOrder = and(eq(foodOrders.responseId, storedId), notExists(isRetained));
+    const currentOrder = db.select({ id: foodOrders.id }).from(foodOrders).where(and(
+      eq(foodOrders.responseId, storedId), eq(foodOrders.menuItemId, requestedId),
+      eq(foodOrders.quantity, requestedQuantity), sql`${foodOrders.notes} is ${requestedNotes}`,
+    ));
+    const incomplete = db.select({ id: requestedId }).from(requestedOrders).where(notExists(currentOrder));
+    const unwanted = db.select({ id: foodOrders.id }).from(foodOrders).where(outsideOrder);
+    const upsertOrders = db.insert(foodOrders).select(db.select({
+      id: sql<string>`json_extract(value, '$.id')`.as('id'),
+      responseId: storedId.as('response_id'), menuItemId: requestedId.as('menu_item_id'),
+      quantity: requestedQuantity.as('quantity'), notes: requestedNotes.as('notes'),
+      createdAt: writeTime.as('created_at'), updatedAt: writeTime.as('updated_at'),
+    }).from(requestedOrders).where(sql`1`)).onConflictDoUpdate({
+      target: [foodOrders.responseId, foodOrders.menuItemId],
+      set: { quantity: sql`excluded.quantity`, notes: sql`excluded.notes`, updatedAt: writeTime },
+      setWhere: sql`${foodOrders.quantity} <> excluded.quantity or ${foodOrders.notes} is not excluded.notes`,
+    });
     return db.batch([
       db.insert(mutationGuards).values({ operationId, ok: exists(canSave) }),
       db.delete(foodOrders).where(clearOrders ? inArray(foodOrders.responseId, departingResponses) : sql`0`),
@@ -91,12 +182,17 @@ export function ownResponseQueries(db: DrizzleD1Database, eventId: string, actor
         set: { rsvpStatus, guestCount, updatedAt: sql`max(${eventResponses.updatedAt} + 1, ${writeTime})` },
       }),
       checkWrite(),
+      ...(editOrders ? [
+        db.delete(foodOrders).where(outsideOrder),
+        upsertOrders,
+        db.update(mutationGuards).set({ ok: and(notExists(incomplete), notExists(unwanted)) }).where(guard),
+      ] : []),
       db.update(events).set({ revision: sql`${events.revision} + 1`, updatedAt: writeTime })
         .where(and(eventScope, session, openResponsePredicate())),
       checkWrite(),
       db.delete(mutationGuards).where(guard),
       snapshot(),
-    ]).then(([, , , , , , , , saved]) => saved);
+    ]).then((results) => results.at(-1) as ResponseSnapshot[]);
   }
 
   return { snapshot, write };
@@ -107,6 +203,11 @@ export type ResponseSnapshot = NonNullable<Awaited<ReturnType<ReturnType<ReturnT
 export function responseView(row: ResponseSnapshot): OwnResponseView {
   const { own } = row;
   const capacity = Math.min(row.maxParticipants ?? maxSafe, maxSafe);
+  const visibleFood = foodRows(row).filter((item) => item.isActive || item.quantity !== null);
+  const menu = visibleFood.map(({ id, name, isActive, priceSatang }) => ({
+    id, name, isActive: Boolean(isActive), price: priceSatang === null ? null : formatSatang(BigInt(priceSatang)),
+  }));
+  const selections = visibleFood.flatMap(({ id, quantity, notes }) => quantity === null ? [] : [{ menuItemId: id, quantity, notes }]);
   return {
     response: own ? {
       rsvpStatus: own.rsvpStatus,
@@ -123,6 +224,10 @@ export function responseView(row: ResponseSnapshot): OwnResponseView {
     responseDeadline: eventDateTimeIso(row.responseDeadline),
     allowAdditionalGuests: row.allowAdditionalGuests,
     maxGuestsPerResponse: row.maxGuestsPerResponse,
+    food: row.enableFoodOrdering ? {
+      menu, foodOrders: selections, amount: own?.rsvpStatus === 'GOING'
+        ? foodAmount(menu.map(({ price }, index) => ({ quantity: visibleFood[index]?.quantity ?? 0, price }))) : null,
+    } : null,
     maxHeadcount: Math.max(0, Math.min(
       row.allowAdditionalGuests ? row.maxGuestsPerResponse ?? maxSafe : 1,
       capacity - row.otherPeople,

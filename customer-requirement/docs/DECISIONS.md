@@ -67,3 +67,7 @@ A limited edit that changes or clears the deadline leaves the event CLOSED. If i
 
 ### 2026-12-14 — Q-02 Confirm before clearing own food orders
 The requester approved warning the participant and asking for confirmation before clearing their own food orders when they change from GOING to MAYBE or NOT_GOING. Confirmation applies to the response version shown for review. The RSVP and order removal commit together, so cancelling or failing to save preserves both. Changes that require a payment reset remain gated until P01. [R01 plan and approval](../../docs/implementation-plan/r01-submit-rsvp-with-capacity-guards.md)
+
+### 2026-12-14 — Q-03, Q-04 and P-05 food orders
+
+R02 preserves orders for unavailable menu items and allows participants to reduce or remove those quantities. When food ordering is disabled, the food view is hidden and saved orders are available again when it is enabled. Food amounts use integer satang for storage and calculation and decimal baht strings in the API. [R02 plan](../../docs/implementation-plan/r02-order-food-with-exact-totals.md)

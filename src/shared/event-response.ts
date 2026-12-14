@@ -14,8 +14,58 @@ export type RsvpInput = {
   rsvpStatus: RsvpStatus;
   guestCount: number;
   expectedRevision: number | null;
+  expectedEventRevision?: number;
   confirmOrderRemoval?: boolean;
+  foodOrders?: FoodOrderInput[];
 };
+
+export type FoodOrderInput = {
+  menuItemId: string;
+  quantity: number;
+  notes?: string | null;
+};
+
+export type FoodOrder = Required<FoodOrderInput>;
+
+export type ResponseMenuItem = {
+  id: string;
+  name: string;
+  price: string | null;
+  isActive: boolean;
+};
+
+export type FoodAmount = {
+  knownSubtotal: string | null;
+  hasUnknownPrice: boolean;
+  unknownItemCount: number;
+  totalAmount: string | null;
+};
+
+export function formatSatang(satang: bigint) {
+  return `${satang / 100n}.${String(satang % 100n).padStart(2, '0')}`;
+}
+
+export function foodAmount(lines: { quantity: number; price: string | null }[]): FoodAmount {
+  let knownSubtotal = 0n;
+  let knownItems = 0;
+  let unknownItemCount = 0;
+  for (const { quantity, price } of lines) {
+    if (quantity === 0) continue;
+    if (price === null) {
+      unknownItemCount++;
+    } else {
+      knownItems++;
+      knownSubtotal += BigInt(price.replace('.', '')) * BigInt(quantity);
+    }
+  }
+  const subtotal = formatSatang(knownSubtotal);
+  return {
+    knownSubtotal: knownItems === 0 && unknownItemCount > 0 ? null : subtotal,
+    hasUnknownPrice: unknownItemCount > 0,
+    unknownItemCount,
+    totalAmount: unknownItemCount > 0 ? null : subtotal,
+  };
+}
 
 export type OwnResponseView = {
   response: {
@@ -34,6 +84,7 @@ export type OwnResponseView = {
   allowAdditionalGuests: boolean;
   maxGuestsPerResponse: number | null;
   maxHeadcount: number;
+  food: { menu: ResponseMenuItem[]; foodOrders: FoodOrder[]; amount: FoodAmount | null } | null;
   summary: {
     goingCount: number | null;
     goingAccountCount: number;

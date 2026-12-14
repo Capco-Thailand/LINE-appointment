@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { browserAuthDatabase, test } from '../support/browser-auth';
 import { browserEvents } from '../support/browser-events';
+import type { OwnResponseView } from '../../src/shared/event-response';
 
 test.use({ authDb: browserAuthDatabase });
 
@@ -20,7 +21,7 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await info.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 
-async function captureResponse(page: Page, info: TestInfo) {
+async function captureResponse(page: Page, info: TestInfo, ticket = 'R01', food = false) {
   const reference = await page.context().newPage();
   const original = page.viewportSize()!;
   try {
@@ -32,13 +33,19 @@ async function captureResponse(page: Page, info: TestInfo) {
         expect(await target.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       }
       const form = page.getByRole('form', { name: formName });
-      for (const control of [form.getByRole('button', { name: saveName }), form.getByRole('spinbutton', { name: countName })]) {
+      const controls = [form.getByRole('button', { name: saveName }), form.getByRole('spinbutton', { name: countName })];
+      if (food) {
+        controls.push(form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ }), form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ }));
+        await expect(reference.getByLabel(/ข้าวกะเพรา ·/)).toBeVisible();
+        await expect(reference.getByText(/ยอดเฉพาะรายการที่ทราบราคา/)).toBeVisible();
+      }
+      for (const control of controls) {
         expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       }
-      await info.attach('R01 application at ' + width + ' px', {
+      await info.attach(ticket + ' application at ' + width + ' px', {
         body: await page.locator('main').screenshot(), contentType: 'image/png',
       });
-      await info.attach('R01 Response reference at ' + width + ' px', {
+      await info.attach(ticket + ' Response reference at ' + width + ' px', {
         body: await reference.locator('main').screenshot(), contentType: 'image/png',
       });
     }
@@ -47,6 +54,131 @@ async function captureResponse(page: Page, info: TestInfo) {
     await reference.close();
   }
 }
+
+test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', async ({ page, line, authDb }, info) => {
+  const event = { id: crypto.randomUUID(), token: 'r02-fixture-orders-72NajG' };
+  await line.mode('in-client');
+  await authDb.db.batch([
+    authDb.db.prepare(`INSERT INTO events (id, organizer_id, share_token, title, status, published_at,
+      enable_food_ordering, enable_payment_tracking, created_at, updated_at)
+      SELECT ?, organizer_id, ?, title, 'PUBLISHED', 1, 1, 0, 1, 1 FROM events WHERE id = ?`)
+      .bind(event.id, event.token, browserEvents.active.id),
+    ...[['r02-ui-rice', 'ข้าวกะเพรา', 8050], ['r02-ui-free', 'น้ำเปล่า', 0], ['r02-ui-dessert', 'ของหวานประจำวัน', null]]
+      .map(([id, name, price], index) => authDb.db.prepare(
+        'INSERT INTO menu_items (id,event_id,name,price_satang,display_order,created_at,updated_at) VALUES (?,?,?,?,?,1,1)',
+      ).bind(id, event.id, name, price, index)),
+  ]);
+  await openInvitation(page, event);
+  const form = page.getByRole('form', { name: formName });
+  const saved = page.getByRole('region', { name: savedName });
+  const save = form.getByRole('button', { name: saveName, exact: true });
+  const rice = form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ });
+  const water = form.getByRole('spinbutton', { name: /น้ำเปล่า · ฿0\.00/ });
+  const dessert = form.getByRole('spinbutton', { name: /ของหวานประจำวัน · ยังไม่ระบุราคา/ });
+  const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ });
+  await expect(rice).toHaveCount(0);
+  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await expect(form.getByText('ยอดรวม ฿0.00', { exact: true })).toBeVisible();
+  await rice.fill('2');
+  await water.fill('1');
+  await note.fill('ไม่ใส่พริก');
+  await expect(form.getByText('ยอดรวม ฿161.00', { exact: true })).toBeVisible();
+  await dessert.fill('1');
+  await expect(form.getByText(/ยอดเฉพาะรายการที่ทราบราคา ฿161\.00/)).toBeVisible();
+  await captureResponse(page, info, 'R02', true);
+  await rice.fill('0');
+  await water.fill('0');
+  await expect(form.getByText('ยังไม่ระบุราคาอาหารที่เลือก', { exact: true })).toBeVisible();
+  await screenshot(page, info, 'R02 all selected prices unknown');
+  await rice.fill('2');
+  await note.fill('ไม่ใส่พริก');
+  await authDb.db.batch([
+    authDb.db.prepare('UPDATE menu_items SET price_satang = 8075 WHERE id = ?').bind('r02-ui-rice'),
+    authDb.db.prepare('UPDATE events SET revision = revision + 1 WHERE id = ?').bind(event.id),
+  ]);
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('เมนูอาหารเปลี่ยนแล้ว');
+  await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(rice).toHaveValue('2');
+  await expect(note).toHaveValue('ไม่ใส่พริก');
+  await expect(form.getByText(/ยอดเฉพาะรายการที่ทราบราคา ฿161\.50/)).toBeVisible();
+  await rice.fill('3');
+  await save.click();
+  await expect(saved).toContainText('ไม่ใส่พริก');
+  await expect(saved).toContainText('ยอดเฉพาะรายการที่ทราบราคา ฿242.25');
+
+  await rice.fill('4');
+  await note.fill('แยกพริก');
+  await authDb.db.prepare('UPDATE menu_items SET is_active = 0 WHERE id = ?').bind('r02-ui-rice').run();
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('เมนูที่ปิดขายแล้ว');
+  await expect(saved).toContainText('ไม่ใส่พริก');
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(rice).toHaveValue('4');
+  await expect(rice).toHaveAttribute('max', '3');
+  await expect(note).toHaveValue('แยกพริก');
+  await expect(form.getByText(/ปิดขายแล้ว · บันทึกไว้ 3/)).toBeVisible();
+  await save.click();
+  await expect(rice).toBeFocused();
+  await rice.fill('2');
+  await save.click();
+  await expect(saved).toContainText('แยกพริก');
+  await expect(saved).toContainText('ปิดขายแล้ว');
+  await expect(saved).toContainText('ยอดเฉพาะรายการที่ทราบราคา ฿161.50');
+  await screenshot(page, info, 'R02 inactive item and reduced saved quantity');
+
+  const toggle = (enabled: number) => authDb.db.prepare('UPDATE events SET enable_food_ordering = ? WHERE id = ?').bind(enabled, event.id).run();
+  await dessert.fill('2');
+  await note.fill('ขอพริกแยก');
+  await toggle(0);
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('ไม่สามารถแก้ไขรายการอาหารได้');
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(rice).toHaveCount(0);
+  await form.getByRole('spinbutton', { name: countName }).fill('2');
+  await save.click();
+  await expect(saved).toContainText('เข้าร่วม · 2 คน');
+  await expect(form.getByText(/รายการอาหารที่แก้ไขยังไม่ได้บันทึก/)).toBeVisible();
+  await toggle(1);
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(dessert).toHaveValue('2');
+  await expect(note).toHaveValue('ขอพริกแยก');
+  await expect(saved).toContainText('แยกพริก');
+
+  const changed = await page.evaluate(async (id) => {
+    const { data: { csrfToken } } = await (await fetch('/api/me')).json();
+    const endpoint = '/api/events/' + id + '/my-response';
+    const { data }: { data: OwnResponseView } = await (await fetch(endpoint)).json();
+    return (await fetch(endpoint, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({
+        rsvpStatus: 'GOING', guestCount: 2, expectedRevision: data.expectedRevision, expectedEventRevision: data.revision,
+        foodOrders: data.food!.foodOrders.map((order) => order.menuItemId === 'r02-ui-dessert'
+          ? { ...order, notes: 'แยกช้อน' } : { ...order, quantity: 1 }),
+      }),
+    })).status;
+  }, event.id);
+  expect(changed).toBe(200);
+  await save.click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(rice).toHaveValue('1');
+  await expect(note).toHaveValue('ขอพริกแยก');
+  await expect(dessert).toHaveValue('2');
+  await expect(form.getByRole('textbox', { name: /หมายเหตุสำหรับของหวานประจำวัน/ })).toHaveValue('แยกช้อน');
+  await save.click();
+  await expect(saved).toContainText('ขอพริกแยก');
+  await expect(saved).toContainText('แยกช้อน');
+
+  await authDb.db.prepare("UPDATE events SET status = 'CLOSED' WHERE id = ?").bind(event.id).run();
+  await page.reload();
+  await expect(saved).toContainText('ขอพริกแยก');
+  await expect(saved).toContainText('ยอดเฉพาะรายการที่ทราบราคา ฿80.75');
+  await expect(form.getByRole('spinbutton')).toHaveCount(0);
+  await screenshot(page, info, 'R02 restored food details in read-only history');
+});
 
 test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity and saves their own RSVP', async ({ page, line, authDb }, info) => {
   const event = browserEvents.active;
