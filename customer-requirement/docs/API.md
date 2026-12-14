@@ -32,8 +32,8 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /events/:id/menu | O | MenuInput + expectedRevision → 201 item and new revision |
 | PATCH /events/:id/menu/:menuId | O | Partial MenuInput + expectedRevision → item and new revision |
 | POST /events/:id/menu/:menuId/preview | O | proposed patch + expectedRevision → reset impact/count (non-mutating, proposed) |
-| GET /events/:id/my-response | V/S | response or null; own totals/paymentRevision |
-| PUT /events/:id/my-response | V/S | ResponseInput + expectedRevision + confirmReset if needed → persisted response |
+| GET /events/:id/my-response | V/S | OwnResponseView with own saved RSVP or null and the event headcount summary |
+| PUT /events/:id/my-response | V/S | RsvpInput + expectedRevision → OwnResponseView |
 | POST /events/:id/my-response/preview | V/S | ResponseInput + expectedRevision → total/reset warning (non-mutating, proposed) |
 | PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → own payment state/current revision |
 | GET /events/:id/dashboard | V | overview, aggregates, participant rows, food and payments (if enabled) |
@@ -108,13 +108,25 @@ The owner sends `expectedRevision` to close, reopen, complete, or cancel an even
 
 Close applies to an open published event. Reopen and complete apply to an effectively CLOSED event. Cancel applies to DRAFT, PUBLISHED, or CLOSED. Each transition checks the session, owner, revision, and allowed state in its D1 update. Terminal events keep their existing history and invitation permissions.
 
-While effectively CLOSED, PATCH accepts title, description, event date and time, location name and URL, restaurant contact, and response deadline. Saving those fields persists CLOSED even when the deadline is changed or cleared. Invalid transitions return 409 and an invalid reopen deadline returns 422. Participant RSVP and food endpoints remain in R01 and R02.
+While effectively CLOSED, PATCH accepts title, description, event date and time, location name and URL, restaurant contact, and response deadline. Saving those fields persists CLOSED even when the deadline is changed or cleared. Invalid transitions return 409 and an invalid reopen deadline returns 422.
 
-## Other DTO examples
+## Own RSVP
+
+`GET /api/events/:id/my-response` returns the viewer's `response` or null, `expectedRevision`, event `revision`, `effectiveStatus`, the event date and time, location and response deadline, and the current guest settings. `response` includes `rsvpStatus`, `guestCount`, `createdAt`, `updatedAt`, and `hasFoodOrders`. The `summary` includes `goingCount`, `goingAccountCount`, and `maxParticipants`. `goingCount` sums people in GOING responses and is null if the total exceeds the safe-integer range. `maxHeadcount` describes how many people the viewer can RSVP for under the current settings, with their own previous count excluded.
+
+```json
+{"rsvpStatus":"GOING","guestCount":2,"expectedRevision":null}
+```
+
+`PUT /api/events/:id/my-response` requires the session, exact Origin and CSRF token. Use the `expectedRevision` from the viewer's GET or last save. This version belongs to the viewer's response and is null until the first save. The write checks current access, open PUBLISHED status, guest limits and remaining seats in the same transaction. `guestCount` includes the respondent and must be a positive integer for GOING. For MAYBE or NOT_GOING, send zero or omit it. An identical retry can return the current response without a new write.
+
+When a viewer moves from GOING to MAYBE or NOT_GOING with existing food orders, review the saved response version and send `confirmOrderRemoval: true` to clear those orders in the same transaction. Without confirmation the API returns `409 CONFIRMATION_REQUIRED`. Payment-affecting changes are blocked with `409 PAYMENT_RESET_REQUIRED` until P01. `409 STALE_REVISION`, `CAPACITY_EXCEEDED`, and `RESPONSES_CLOSED` let the caller refresh the latest state. R02/R03 extend this contract with food order editing.
+
+## Proposed food and dashboard DTOs
 ```json
 {"rsvpStatus":"GOING","guestCount":2,"foodOrders":[{"menuItemId":"uuid-example","quantity":2,"notes":null}],"expectedRevision":5,"confirmReset":false}
 ```
-Own-response PUT full replacement: one response per account; quantity 0 omitted; no duplicate menu IDs. For MAYBE/NOT_GOING guestCount=0 and foodOrders empty (retention policy pending). No food ordering when disabled. Return own response with computed amount `{knownSubtotal:"160.00",hasUnknownPrice:false,unknownItemCount:0,totalAmount:"160.00"}` and `isPaid`, `paymentRevision`, `updatedAt`, `paymentResetAt`. No known items → knownSubtotal null when selected items all unknown; no orders → total 0.00 (proposed). Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity + amount, payment account counts and percentage null when no GOING. Never include LINE user ID; notes visible only to owner of response and organizer. Pagination must not alter summary totals.
+The proposed full response editor omits quantities of zero and rejects duplicate menu IDs. Food ordering requires an enabled setting and a GOING response. The proposed own response includes computed amount `{knownSubtotal:"160.00",hasUnknownPrice:false,unknownItemCount:0,totalAmount:"160.00"}` and `isPaid`, `paymentRevision`, `updatedAt`, `paymentResetAt`. When all selected items have unknown prices, `knownSubtotal` is null. With no orders, total is `0.00`. Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity + amount, payment account counts and percentage null when no GOING. Never include LINE user ID; notes visible only to owner of response and organizer. Pagination must not alter summary totals.
 
 ## Errors and confirmation
-`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). API examples are not live contracts yet; generate OpenAPI later from implemented validated schemas.
+`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.

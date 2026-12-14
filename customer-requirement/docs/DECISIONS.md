@@ -64,3 +64,6 @@ The requester confirmed that a newly forwarded valid invitation to a previously 
 The requester approved the CLOSED edit allowlist for O05. The owner may edit the event title, description, date and time, location name and URL, restaurant contact, and response deadline. Menu, price, and response-affecting settings remain locked.
 
 A limited edit that changes or clears the deadline leaves the event CLOSED. If it was effectively CLOSED through an expired PUBLISHED deadline, the edit also persists CLOSED in the same write. Only the explicit Reopen action restores PUBLISHED, with a cleared deadline or a deadline strictly in the future at write time. [O05 plan and approval](../../docs/implementation-plan/o05-enforce-event-lifecycle.md)
+
+### 2026-12-14 — Q-02 Confirm before clearing own food orders
+The requester approved warning the participant and asking for confirmation before clearing their own food orders when they change from GOING to MAYBE or NOT_GOING. Confirmation applies to the response version shown for review. The RSVP and order removal commit together, so cancelling or failing to save preserves both. Changes that require a payment reset remain gated until P01. [R01 plan and approval](../../docs/implementation-plan/r01-submit-rsvp-with-capacity-guards.md)

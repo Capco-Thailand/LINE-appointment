@@ -1,0 +1,299 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { rsvpLabels, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
+import type { EventStatus, RsvpStatus } from '../shared/my-events.ts';
+import { formatEventTime, readEventSnapshot, type EventSnapshot } from './event-time.ts';
+
+type Draft = { status: RsvpStatus | null; count: string };
+type Feedback = {
+  message: string;
+  error?: boolean;
+  field?: 'rsvpStatus' | 'guestCount';
+  reload?: boolean;
+};
+type ResponseResult = { view: OwnResponseView; snapshot: EventSnapshot }
+  | { status: number; code?: string; message?: string; fields?: Record<string, string> };
+
+type Props = {
+  eventId: string;
+  eventStatus: EventStatus;
+  csrfToken: string;
+  refreshSession: () => void;
+  onUnavailable: () => void;
+  acceptSnapshot: (view: OwnResponseView, snapshot: EventSnapshot) => Promise<boolean>;
+};
+
+function fromSaved(view: OwnResponseView): Draft {
+  return { status: view.response?.rsvpStatus ?? null, count: String(view.response?.guestCount || 1) };
+}
+
+async function requestResponse(url: string, csrfToken: string, input?: RsvpInput): Promise<ResponseResult> {
+  try {
+    const response = await fetch(url, {
+      cache: 'no-store',
+      redirect: 'error',
+      ...(input && {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify(input),
+      }),
+    });
+    const snapshot = readEventSnapshot(response);
+    const { data, error } = await response.json();
+    if (response.ok && data) return { view: data, snapshot };
+    return { status: response.status, code: error?.code, message: error?.message, fields: error?.fields };
+  } catch {
+    return { status: 0 };
+  }
+}
+
+export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onUnavailable, acceptSnapshot }: Props) {
+  const [view, setView] = useState<OwnResponseView | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<Draft | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [confirm, setConfirm] = useState<RsvpInput | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadingFailed, setLoadingFailed] = useState(false);
+  const [closedByServer, setClosedByServer] = useState(false);
+  const firstOption = useRef<HTMLInputElement>(null);
+  const countField = useRef<HTMLInputElement>(null);
+  const message = useRef<HTMLParagraphElement>(null);
+  const confirmationTitle = useRef<HTMLHeadingElement>(null);
+  const historyTitle = useRef<HTMLHeadingElement>(null);
+  const readOnly = useRef<HTMLParagraphElement>(null);
+  const focusedControl = useRef<HTMLElement | null>(null);
+  const url = '/api/events/' + encodeURIComponent(eventId) + '/my-response';
+  const open = eventStatus === 'PUBLISHED' && !closedByServer;
+  const terminal = eventStatus === 'COMPLETED' || eventStatus === 'CANCELLED';
+  const previouslyOpen = useRef(open);
+  const baseline = view && fromSaved(view);
+  const draft = pendingDraft ?? baseline;
+
+  const accept = useCallback(async (result: ResponseResult) => {
+    if ('view' in result) {
+      if (!await acceptSnapshot(result.view, result.snapshot)) return false;
+      setView(result.view);
+      setClosedByServer(false);
+      return true;
+    }
+    if (result.status === 401) refreshSession();
+    if (result.status === 404) onUnavailable();
+    return false;
+  }, [acceptSnapshot, onUnavailable, refreshSession]);
+
+  useEffect(() => {
+    let active = true;
+    void requestResponse(url, csrfToken).then(async (result) => {
+      if (active && !await accept(result) && active) setLoadingFailed(true);
+    });
+    return () => { active = false; };
+  }, [url, csrfToken, accept]);
+
+  useLayoutEffect(() => {
+    if (previouslyOpen.current && !open && focusedControl.current && !focusedControl.current.isConnected
+      && document.activeElement === document.body) {
+      (readOnly.current ?? historyTitle.current)?.focus();
+    }
+    previouslyOpen.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    if (confirm) confirmationTitle.current?.focus();
+    else if (feedback?.field === 'guestCount' && countField.current) countField.current.focus();
+    else if (feedback?.field === 'rsvpStatus' && firstOption.current) firstOption.current.focus();
+    else if (feedback) message.current?.focus();
+  }, [confirm, feedback]);
+
+  async function refresh() {
+    setBusy(true);
+    setConfirm(null);
+    try {
+      const result = await requestResponse(url, csrfToken);
+      if (await accept(result)) {
+        setLoadingFailed(false);
+        setFeedback({ message: 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก' });
+      } else {
+        setFeedback({ message: 'โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', error: true, reload: true });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(input: RsvpInput) {
+    setBusy(true);
+    setConfirm(null);
+    setFeedback(null);
+    try {
+      const result = await requestResponse(url, csrfToken, input);
+      if ('view' in result) {
+        setPendingDraft(null);
+        const accepted = await accept(result);
+        setFeedback(accepted
+          ? { message: 'บันทึกคำตอบแล้ว' }
+          : { message: 'บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด', reload: true });
+        return;
+      }
+      if (result.status === 401 || result.status === 404) {
+        await accept(result);
+        return;
+      }
+      if (result.code === 'CONFIRMATION_REQUIRED') {
+        setConfirm(input);
+        return;
+      }
+      const reload = result.code === 'STALE_REVISION' || result.code === 'CAPACITY_EXCEEDED'
+        || result.code === 'RESPONSES_CLOSED' || result.code === 'VALIDATION_FAILED';
+      if (result.code === 'RESPONSES_CLOSED') {
+        setClosedByServer(true);
+        await accept(await requestResponse(url, csrfToken));
+      }
+      const field = result.fields?.guestCount ? 'guestCount' : result.fields?.rsvpStatus ? 'rsvpStatus' : undefined;
+      setFeedback({
+        message: (field ? result.fields?.[field] : result.message) ?? 'บันทึกคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง',
+        error: true, field, reload,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || !view || !open || busy || confirm || feedback?.reload) return;
+    const { status, count } = draft;
+    if (!status) {
+      setFeedback({ message: 'กรุณาเลือกคำตอบ', error: true, field: 'rsvpStatus' });
+      return;
+    }
+    const guestCount = status === 'GOING' ? Number(count) : 0;
+    if (status === 'GOING') {
+      let error: string | undefined;
+      if (!/^[0-9]+$/.test(count) || !Number.isSafeInteger(guestCount) || guestCount < 1) {
+        error = 'กรุณาใส่จำนวนเต็มตั้งแต่ 1 คนขึ้นไป';
+      } else if (!view.allowAdditionalGuests && guestCount !== 1) {
+        error = 'นัดหมายนี้รับเฉพาะตัวคุณ กรุณาระบุ 1 คน';
+      } else if (view.maxGuestsPerResponse !== null && guestCount > view.maxGuestsPerResponse) {
+        error = 'เลือกได้สูงสุด ' + view.maxGuestsPerResponse + ' คนต่อคำตอบ';
+      }
+      if (error) {
+        setFeedback({ message: error, error: true, field: 'guestCount' });
+        return;
+      }
+      if (guestCount > view.maxHeadcount) {
+        setFeedback({ message: 'จำนวนคนเกินที่นั่งที่เหลือ', error: true, field: 'guestCount', reload: true });
+        return;
+      }
+    }
+    void save({ rsvpStatus: status, guestCount, expectedRevision: view.expectedRevision });
+  }
+
+  if (!view || !draft) return (
+    <div className="rsvp-stack">
+      <p role="status">{loadingFailed ? 'โหลดคำตอบไม่สำเร็จ' : 'กำลังโหลดคำตอบของคุณ'}</p>
+      {loadingFailed && !terminal && <button type="button" disabled={busy} onClick={() => void refresh()}>ลองอีกครั้ง</button>}
+    </div>
+  );
+
+  const { response, eventDateTime, locationName, responseDeadline, summary, maxHeadcount } = view;
+  const eventInfo = [eventDateTime ? formatEventTime(eventDateTime) : null, locationName].filter(Boolean).join(' · ');
+
+  function change(next: Draft) {
+    const unchanged = baseline && next.status === baseline.status && next.count === baseline.count;
+    setPendingDraft(unchanged ? null : next);
+    setConfirm(null);
+    if (!feedback?.reload) setFeedback(null);
+  }
+
+  return (
+    <div className="rsvp-stack">
+      <p className="sr-only" role="status" aria-label="สถานะการตอบรับ">
+        {!open && !terminal && 'ปิดรับคำตอบแล้ว ดูคำตอบที่บันทึกไว้ได้'}
+      </p>
+      <div className="rsvp-stack">
+        {eventInfo && <p>{eventInfo}</p>}
+        {responseDeadline && <p>กำหนดปิดรับคำตอบ {formatEventTime(responseDeadline)}</p>}
+        <p id="rsvp-seats">
+          {summary.goingCount === null ? 'ยอดผู้เข้าร่วมเกินช่วงที่แสดงได้' :
+            summary.goingCount + ' คน จาก ' + summary.goingAccountCount + ' บัญชี'}
+          {summary.maxParticipants !== null && <> · รับสูงสุด {summary.maxParticipants} คน</>}
+          {summary.maxParticipants === null && <> · ไม่จำกัดคนทั้งนัดหมาย</>}
+        </p>
+      </div>
+
+      <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-saved">
+        <h2 id="rsvp-saved" ref={historyTitle} tabIndex={terminal ? -1 : undefined}>คำตอบล่าสุดของคุณ</h2>
+        <p>{response ? rsvpLabels[response.rsvpStatus] + (response.rsvpStatus === 'GOING' ? ' · ' + response.guestCount + ' คน' : '') : 'ยังไม่ได้ตอบรับ'}</p>
+        {response?.hasFoodOrders && <p className="rsvp-muted">มีรายการอาหารที่บันทึกไว้</p>}
+        {response && <p className="rsvp-muted">ส่งครั้งแรก {formatEventTime(response.createdAt)} · แก้ไขล่าสุด {formatEventTime(response.updatedAt)}</p>}
+      </section>
+
+      {!terminal && <form className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-title" noValidate onSubmit={submit}
+        onFocusCapture={(event) => { focusedControl.current = event.target; }}
+        onBlurCapture={(event) => {
+          const target = event.target;
+          queueMicrotask(() => {
+            if (focusedControl.current === target && target.isConnected && document.activeElement !== target) {
+              focusedControl.current = null;
+            }
+          });
+        }}>
+        <h2 id="rsvp-title">ตอบรับนัดหมาย</h2>
+        {open ? (
+          <>
+            <fieldset className="rsvp-options" disabled={busy || Boolean(confirm)}
+              aria-describedby={feedback?.field === 'rsvpStatus' ? 'rsvp-message' : undefined}>
+              <legend>คุณจะเข้าร่วมหรือไม่</legend>
+              {Object.entries(rsvpLabels).map(([status, label]) => (
+                <label key={status}>
+                  <input type="radio" name="rsvp" value={status} ref={status === 'GOING' ? firstOption : undefined}
+                    checked={draft.status === status} onChange={() => change({ ...draft, status: status as RsvpStatus })} />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            {draft.status === 'GOING' && (
+              <div className="rsvp-stack">
+                <label htmlFor="rsvp-count">จำนวนคนรวมตัวคุณ</label>
+                <input className="rsvp-count" id="rsvp-count" ref={countField} type="number" inputMode="numeric"
+                  min={1} max={Math.max(1, maxHeadcount)} step={1} value={draft.count}
+                  disabled={busy || Boolean(confirm)} readOnly={!view.allowAdditionalGuests && draft.count === '1'}
+                  aria-invalid={feedback?.field === 'guestCount' || undefined}
+                  aria-describedby={'rsvp-seats rsvp-limit' + (feedback?.field === 'guestCount' ? ' rsvp-message' : '')}
+                  onChange={(event) => change({ ...draft, count: event.currentTarget.value })} />
+                {!view.allowAdditionalGuests && <p>นัดหมายนี้รับเฉพาะตัวคุณ</p>}
+                {view.allowAdditionalGuests && view.maxGuestsPerResponse !== null &&
+                  <p className="rsvp-muted">กำหนดไว้สูงสุด {view.maxGuestsPerResponse} คนต่อคำตอบ</p>}
+                <p className="rsvp-muted" id="rsvp-limit">{maxHeadcount === 0 ? 'ไม่มีที่นั่งเหลือสำหรับคำตอบของคุณ'
+                  : maxHeadcount === Number.MAX_SAFE_INTEGER ? 'จำนวนคนนี้รวมตัวคุณด้วย' : 'เลือกได้สูงสุด ' + maxHeadcount + ' คนในตอนนี้'}</p>
+              </div>
+            )}
+            {draft.status && draft.status !== 'GOING' &&
+              <p className="rsvp-muted">คำตอบนี้จะไม่ถูกนับในยอดคน อาหาร และการชำระเงิน</p>}
+          </>
+        ) : <p className="access-notice" tabIndex={-1} ref={readOnly}>ดูคำตอบที่บันทึกไว้ได้</p>}
+
+        {confirm && open && (
+          <div className="access-notice rsvp-stack" role="group" aria-labelledby="rsvp-confirmation">
+            <h3 id="rsvp-confirmation" tabIndex={-1} ref={confirmationTitle}>ยืนยันการล้างรายการอาหาร</h3>
+            <p>การเปลี่ยนคำตอบครั้งนี้จะล้างรายการอาหารที่คุณบันทึกไว้</p>
+            <div className="draft-actions">
+              <button className="menu-danger" type="button" onClick={() => void save({ ...confirm, confirmOrderRemoval: true })}>ล้างรายการอาหารและบันทึก</button>
+              <button className="rsvp-secondary" type="button" onClick={() => {
+                setConfirm(null);
+                setFeedback({ message: 'คงคำตอบและรายการอาหารเดิมไว้' });
+              }}>ยกเลิก</button>
+            </div>
+          </div>
+        )}
+
+        <p id="rsvp-message" ref={message} tabIndex={-1} role={feedback?.error ? 'alert' : 'status'}
+          className={feedback?.error ? 'rsvp-error' : undefined}>{busy ? 'กำลังบันทึกหรือโหลดคำตอบ' : feedback?.message}</p>
+        <div className="draft-actions">
+          {open && !confirm && <button type="submit" disabled={busy || feedback?.reload}>บันทึกคำตอบ</button>}
+          {(!open || feedback?.reload) && <button className="rsvp-secondary" type="button" disabled={busy}
+            onClick={() => void refresh()}>ดูข้อมูลล่าสุด</button>}
+        </div>
+      </form>}
+    </div>
+  );
+}
