@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
 import { EventDraftForm } from './event-draft-form.tsx';
 import { EventMenuManager, isOrganizerMenu } from './event-menu-manager.tsx';
+import { EventManagement, isManagedEvent, lifecycleStatusLabels, type ManagedEvent } from './event-management.tsx';
+import { readEventSnapshot, type EventSnapshot } from './event-time.ts';
 import type { OrganizerMenu } from '../shared/event-menu.ts';
 
-type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu';
+type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu' | 'manage';
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: string; draft?: EventDraft; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number }
+  | { kind: 'event'; title: string; description: string | null; status: string; revision: number; responseDeadline: string | null; snapshot: EventSnapshot; draft?: EventDraft; management?: ManagedEvent; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number }
   | { kind: 'menu'; menu: OrganizerMenu }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
+
+type VisibleEventResult = Exclude<EventResult, { kind: 'session' }>;
 
 type EventAccessProps = { route: EventRoute; csrfToken: string; refreshSession: () => void };
 
@@ -37,24 +41,31 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
     if (response.status === 404) return { kind: 'unavailable' };
     if (!response.ok) return { kind: 'failed' };
 
+    const snapshot = readEventSnapshot(response);
     const { data } = await response.json();
     if (route === 'invitation' && isCanonicalEventPath(data?.canonicalPath)) {
       return { kind: 'canonical', path: data.canonicalPath };
     }
     if (route === 'menu') return isOrganizerMenu(data) ? { kind: 'menu', menu: data } : { kind: 'unavailable' };
-    if ((route === 'event' || route === 'edit') && typeof data?.title === 'string' && typeof data.effectiveStatus === 'string') {
+    if ((route === 'event' || route === 'edit' || route === 'manage') && typeof data?.title === 'string'
+      && typeof data.effectiveStatus === 'string' && Number.isSafeInteger(data.revision)) {
       const draft = isEventDraft(data) ? data : undefined;
-      if (route === 'edit' && !draft) return { kind: 'unavailable' };
+      const management = isManagedEvent(data) ? data : undefined;
+      if ((route === 'edit' && !draft) || (route === 'manage' && !management)) return { kind: 'unavailable' };
       const organizerActions = data.viewerRole === 'organizer' && Array.isArray(data.allowedActions) ? data.allowedActions : [];
       return {
         kind: 'event',
         title: data.title,
         description: typeof data.description === 'string' ? data.description : null,
         status: data.effectiveStatus,
+        revision: data.revision,
+        responseDeadline: typeof data.responseDeadline === 'string' ? data.responseDeadline : null,
+        snapshot,
         draft,
+        management,
         canShare: data.canShare === true,
         canManageMenu: organizerActions.includes('manageRestaurantMenu'),
-        duplicateRevision: organizerActions.includes('duplicate') && Number.isSafeInteger(data.revision) && data.revision >= 0
+        duplicateRevision: organizerActions.includes('duplicate') && data.revision >= 0
           ? data.revision : undefined,
       };
     }
@@ -81,12 +92,25 @@ export function UnavailableEvent() {
 }
 
 function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccessProps & { segment: string }) {
-  const [result, setResult] = useState<Exclude<EventResult, { kind: 'session' }> | null>(null);
+  const [result, setResult] = useState<VisibleEventResult | null>(null);
+  const latest = useRef<VisibleEventResult | null>(null);
   const pending = useRef<Promise<EventResult> | null>(null);
   const { pathname, search, hash, state } = useLocation();
   const [copyRecovered] = useState(() => state?.copyRecovered === true);
   const title = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
+
+  const acceptResult = useCallback((next: VisibleEventResult) => {
+    const current = latest.current;
+    if (current?.kind === 'event' && next.kind === 'event') {
+      const currentTime = current.snapshot?.serverTime ?? 0;
+      const nextTime = next.snapshot?.serverTime ?? 0;
+      if (next.revision < current.revision || (next.revision === current.revision && nextTime < currentTime)) return false;
+    }
+    latest.current = next;
+    setResult(next);
+    return true;
+  }, []);
 
   useEffect(() => {
     if (result?.kind !== 'event' || state?.copyRecovered !== true) return;
@@ -100,10 +124,34 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     void pending.current.then((next) => {
       if (!active) return;
       if (next.kind === 'session') refreshSession();
-      else setResult(next);
+      else acceptResult(next);
     });
     return () => { active = false; };
-  }, [route, segment, csrfToken, refreshSession]);
+  }, [route, segment, csrfToken, refreshSession, acceptResult]);
+
+  useEffect(() => {
+    if ((route !== 'event' && route !== 'manage') || result?.kind !== 'event'
+      || result.status !== 'PUBLISHED' || !result.responseDeadline) return;
+    const deadline = Date.parse(result.responseDeadline);
+    if (!Number.isFinite(deadline)) return;
+    let active = true;
+    let timer: number;
+    async function refreshStatus() {
+      const next = await requestEvent(route, segment, csrfToken);
+      if (!active) return;
+      if (next.kind === 'session') refreshSession();
+      else if (next.kind === 'event' || next.kind === 'unavailable') acceptResult(next);
+      else timer = window.setTimeout(() => void refreshStatus(), 5000);
+    }
+    const remaining = result.snapshot
+      ? deadline - result.snapshot.serverTime - (performance.now() - result.snapshot.receivedAt)
+      : 1000;
+    timer = window.setTimeout(() => void refreshStatus(), Math.min(2_147_000_000, Math.max(0, remaining)));
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [result, route, segment, csrfToken, refreshSession, acceptResult]);
 
   if (!result) {
     return <section className="access-panel"><p role="status">กำลังเปิดนัดหมาย</p></section>;
@@ -115,19 +163,30 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
       csrfToken={csrfToken} refreshSession={refreshSession} />
   );
   if (result.kind === 'event') {
+    if (route === 'manage' && result.management) {
+      return <EventManagement event={result.management} eventPath={canonicalEventPath(segment)}
+        csrfToken={csrfToken} refreshSession={refreshSession} acceptEvent={(event, snapshot) => {
+          const current = latest.current;
+          return current?.kind === 'event' && acceptResult({
+            ...current, title: event.title, description: event.description, status: event.effectiveStatus,
+            responseDeadline: event.responseDeadline, revision: event.revision, management: event, snapshot,
+          });
+        }} />;
+    }
     if (route === 'edit' && result.draft) {
       return <EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} />;
     }
     return (
       <section className="access-panel" aria-labelledby="event-title">
-        {result.status === 'DRAFT' && <p className="home-status">ฉบับร่าง</p>}
+        {(result.status === 'DRAFT' || result.status === 'PUBLISHED' || result.status === 'CLOSED') &&
+          <p className="home-status" data-status={result.status}>{lifecycleStatusLabels[result.status]}</p>}
         <h1 id="event-title" ref={title} tabIndex={copyRecovered ? -1 : undefined}>{result.title}</h1>
         {copyRecovered && <p role="status">เปิดสำเนานัดหมายแล้ว</p>}
         {state?.draftSaved === true && <p role="status">บันทึกแบบร่างแล้ว</p>}
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
-        {result.draft || result.canManageMenu || result.canShare ? (
+        {result.management || result.draft || result.canManageMenu || result.canShare ? (
           <div className="draft-actions">
             {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/preview'}
               state={{ homePath: state?.homePath }}>ตรวจสอบก่อนเผยแพร่</Link>}
@@ -137,6 +196,8 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
               state={{ homePath: state?.homePath }}>แชร์ลิงก์เชิญ</Link>}
             {result.canManageMenu && <Link className="home-action" to={canonicalEventPath(segment) + '/menu'}
               state={{ homePath: state?.homePath }}>จัดการร้านอาหารและเมนู</Link>}
+            {result.management && <Link className="home-action" to={canonicalEventPath(segment) + '/manage'}
+              state={{ homePath: state?.homePath }}>จัดการสถานะนัดหมาย</Link>}
             <EventHomeLink secondary />
           </div>
         ) : <EventHomeLink />}

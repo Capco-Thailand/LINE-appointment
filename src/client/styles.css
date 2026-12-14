@@ -371,3 +371,44 @@ body {
   cursor: default;
   opacity: .65;
 }
+
+.home-status[data-status="CLOSED"] {
+  background: #fff2d5;
+  color: #66450e;
+}
+
+.lifecycle-facts,
+.lifecycle-feedback {
+  display: grid;
+  gap: .35rem;
+  justify-items: start;
+}
+
+.lifecycle-title {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.lifecycle-feedback :focus-visible,
+.lifecycle-confirm summary:focus-visible,
+.lifecycle-panel [role="alert"]:focus {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.lifecycle-confirm summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: .5rem 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.lifecycle-confirm .access-notice {
+  margin-bottom: .7rem;
+}
+
+.lifecycle-panel button:disabled {
+  opacity: .65;
+  cursor: default;
+}

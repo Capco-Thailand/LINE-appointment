@@ -4,7 +4,7 @@ export const unavailableInvitePath = '/invitation-unavailable';
 
 const invitePath = /^\/e\/[A-Za-z0-9_-]{1,256}$/;
 const eventPath = /^\/events\/[A-Za-z0-9_-]{1,256}$/;
-const editorPath = /^\/events\/[A-Za-z0-9_-]{1,256}\/(edit|menu|preview)$/;
+const editorPath = /^\/events\/[A-Za-z0-9_-]{1,256}\/(edit|menu|preview|manage)$/;
 const eventSharePath = /^\/events\/[A-Za-z0-9_-]{1,256}\/share$/;
 const dashboardPath = /^\/events\/[A-Za-z0-9_-]{1,256}\/dashboard$/;
 

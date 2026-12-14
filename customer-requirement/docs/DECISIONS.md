@@ -57,3 +57,10 @@ The requester confirmed retaining the official LINE SDK's credential cache on 20
 ## 2026-12-09 · Forwarded cancelled invitations
 
 The requester confirmed that a newly forwarded valid invitation to a previously published cancelled event opens the read-only cancellation view. Existing access is retained. Published, active invitations remain forwardable. Drafts and cancelled events that were never published remain ineligible for invitation access. A03 tests these cases before enabling the path.
+
+
+### 2026-12-14 — Q-05 Limited edits and explicit reopening
+
+The requester approved the CLOSED edit allowlist for O05. The owner may edit the event title, description, date and time, location name and URL, restaurant contact, and response deadline. Menu, price, and response-affecting settings remain locked.
+
+A limited edit that changes or clears the deadline leaves the event CLOSED. If it was effectively CLOSED through an expired PUBLISHED deadline, the edit also persists CLOSED in the same write. Only the explicit Reopen action restores PUBLISHED, with a cleared deadline or a deadline strictly in the future at write time. [O05 plan and approval](../../docs/implementation-plan/o05-enforce-event-lifecycle.md)
