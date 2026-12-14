@@ -78,3 +78,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 - Added the Thai RSVP form and private own-response API. A guarded D1 transaction applies the current session, event access, deadline, headcount limits and own-response version before saving.
 - Added confirmation for clearing the participant's own orders when they stop attending. P01 owns payment-affecting changes, and P03 owns the Dashboard presentation of totals.
 - Tested concurrent saves, last-seat contention, rollback, O05 closure and reopen, and the form against disposable D1 and Chromium. AC-045 still needs remote D1 race evidence. [R01 verification](../docs/implementation-plan/r01-submit-rsvp-with-capacity-guards.md#verification)
+
+### 2026-12-14 — R02 food selections and exact totals
+
+- Added private food editing and read-only order history to the Thai RSVP form. D1 rechecks menu and order data in the same guarded write as the RSVP. The API calculates exact, partial and unknown amounts from integer satang.
+- Verified own-note access, unavailable-item recovery, disabled-feature preservation, concurrent menu changes and rollback with disposable D1 and Chromium. P01 retains the payment reset work. [R02 verification](../docs/implementation-plan/r02-order-food-with-exact-totals.md#verification)

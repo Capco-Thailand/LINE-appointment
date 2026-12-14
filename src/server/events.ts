@@ -13,8 +13,8 @@ import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-r
 import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
 
 import { effectiveStatus, effectivelyClosedEvent, openResponsePredicate, writeTime } from './event-lifecycle.ts';
-import { isRsvpStatus, type RsvpInput } from '../shared/event-response.ts';
-import { maxResponseVersion, ownResponseQueries, responseView, type ResponseSnapshot } from './event-response.ts';
+import { isRsvpStatus, type FoodOrder, type RsvpInput } from '../shared/event-response.ts';
+import { assessFood, maxResponseVersion, ownResponseQueries, responseView, type ResponseSnapshot } from './event-response.ts';
 import { duplicateStatements } from './event-duplicate.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
@@ -406,7 +406,27 @@ async function readOwnResponse(c: Context<ApiEnv>) {
   return row ? ownResponseResponse(c, row) : notFound(c);
 }
 
-const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'confirmOrderRemoval']);
+const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'expectedEventRevision', 'confirmOrderRemoval', 'foodOrders']);
+const foodOrderKeys = new Set(['menuItemId', 'quantity', 'notes']);
+
+function parseFoodOrders(orders: unknown[]): FoodOrder[] | null {
+  const seen = new Set<string>();
+  const selections: FoodOrder[] = [];
+  for (const order of orders) {
+    if (!order || typeof order !== 'object' || Array.isArray(order)
+      || Object.keys(order).some((key) => !foodOrderKeys.has(key))) return null;
+    const { menuItemId, quantity, notes = null } = order as Record<string, unknown>;
+    if (typeof menuItemId !== 'string' || !menuItemId || seen.has(menuItemId)
+      || !isRevision(quantity) || (notes !== null && typeof notes !== 'string')) return null;
+    seen.add(menuItemId);
+    selections.push({ menuItemId, quantity, notes: quantity === 0 ? null : notes });
+  }
+  return selections;
+}
+
+function invalidFood(c: Context<ApiEnv>, message: string) {
+  return apiError(c, 422, 'INVALID_MENU', 'กรุณาตรวจสอบรายการอาหาร', { foodOrders: message });
+}
 
 function invalidHeadcount(c: Context<ApiEnv>, message: string) {
   return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาตรวจสอบจำนวนคน', { guestCount: message });
@@ -424,9 +444,11 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
   if (!body || Object.keys(body).some((key) => !rsvpKeys.has(key))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }
-  const { expectedRevision, confirmOrderRemoval, rsvpStatus } = body;
+  const { expectedRevision, expectedEventRevision, confirmOrderRemoval, rsvpStatus, foodOrders: rawOrders } = body;
   if ((expectedRevision !== null && !isRevision(expectedRevision))
-    || (confirmOrderRemoval !== undefined && typeof confirmOrderRemoval !== 'boolean')) {
+    || (expectedEventRevision !== undefined && (!isRevision(expectedEventRevision) || rawOrders === undefined))
+    || (confirmOrderRemoval !== undefined && typeof confirmOrderRemoval !== 'boolean')
+    || (rawOrders !== undefined && !Array.isArray(rawOrders))) {
     return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
   }
   if (!isRsvpStatus(rsvpStatus)) {
@@ -437,22 +459,28 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
     || (rsvpStatus === 'GOING' ? guestCount < 1 : guestCount !== 0)) {
     return invalidHeadcount(c, rsvpStatus === 'GOING' ? 'กรุณาใส่จำนวนเต็มตั้งแต่ 1 คนขึ้นไป' : 'คำตอบนี้ต้องมีจำนวนคนเป็น 0');
   }
-  const input: RsvpInput = { expectedRevision, rsvpStatus, guestCount, confirmOrderRemoval };
+  const foodOrders = rawOrders === undefined ? undefined : parseFoodOrders(rawOrders);
+  if (foodOrders === null) return invalidFood(c, 'เลือกแต่ละเมนูได้หนึ่งครั้งและระบุจำนวนเต็มตั้งแต่ 0 ขึ้นไป');
+  const input: RsvpInput = { expectedRevision, expectedEventRevision, rsvpStatus, guestCount, confirmOrderRemoval, foodOrders };
 
-  function explain(current: ResponseSnapshot) {
+  function explain(current: ResponseSnapshot, food: ReturnType<typeof assessFood>) {
     const { own, enablePaymentTracking, allowAdditionalGuests, maxGuestsPerResponse, revision, hasOrders } = current;
     const view = responseView(current);
     if (view.effectiveStatus !== 'PUBLISHED') return apiError(c, 409, 'RESPONSES_CLOSED', 'นัดหมายปิดรับคำตอบแล้ว');
-    const unchanged = own?.rsvpStatus === input.rsvpStatus && own.guestCount === input.guestCount;
+    if (food.error) return invalidFood(c, food.error);
+    const unchanged = own?.rsvpStatus === input.rsvpStatus && own.guestCount === input.guestCount && !food.changed;
     if (!unchanged && view.expectedRevision !== expectedRevision) {
       return apiError(c, 409, 'STALE_REVISION', 'คำตอบของคุณเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+    }
+    if (expectedEventRevision !== undefined && revision !== expectedEventRevision) {
+      return apiError(c, 409, 'STALE_REVISION', 'ข้อมูลนัดหมายหรือเมนูอาหารเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
     }
     if (!unchanged && (revision >= Number.MAX_SAFE_INTEGER || (own && own.updatedAt >= maxResponseVersion))) {
       return apiError(c, 409, 'STALE_REVISION', 'ไม่สามารถบันทึกการเปลี่ยนแปลงเพิ่มเติมได้');
     }
     const leaving = own?.rsvpStatus === 'GOING' && rsvpStatus !== 'GOING';
     const reactivating = own && own.rsvpStatus !== 'GOING' && rsvpStatus === 'GOING' && (hasOrders || own.isPaid);
-    if (enablePaymentTracking && (leaving || reactivating)) {
+    if (enablePaymentTracking && (leaving || reactivating || (own?.isPaid && food.affectsPayment))) {
       return apiError(c, 409, 'PAYMENT_RESET_REQUIRED', 'คำตอบนี้มีผลต่อการชำระเงิน จึงยังเปลี่ยนไม่ได้');
     }
     if (rsvpStatus === 'GOING' && !allowAdditionalGuests && guestCount !== 1) {
@@ -470,18 +498,22 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
     if (unchanged) return ownResponseResponse(c, current);
   }
 
-  const blocked = explain(row);
+  const food = assessFood(row, input);
+  const blocked = explain(row, food);
   if (blocked) return blocked;
   try {
-    const [saved] = await queries.write(input, exists(session));
+    const [saved] = await queries.write(input, exists(session), row, food);
     if (!saved) throw new Error('RSVP batch returned no saved response');
     return ownResponseResponse(c, saved);
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
     const current = await queries.snapshot(exists(session)).get();
     if (!current) return await session.get() ? notFound(c) : invalidMutationSession(c);
-    const blockedAfterWrite = explain(current);
+    const blockedAfterWrite = explain(current, assessFood(current, input));
     if (blockedAfterWrite) return blockedAfterWrite;
+    if (input.foodOrders && current.foodJson !== row.foodJson) {
+      return apiError(c, 409, 'STALE_REVISION', 'เมนูอาหารเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+    }
     throw error;
   }
 }

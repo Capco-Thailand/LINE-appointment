@@ -120,13 +120,29 @@ While effectively CLOSED, PATCH accepts title, description, event date and time,
 
 `PUT /api/events/:id/my-response` requires the session, exact Origin and CSRF token. Use the `expectedRevision` from the viewer's GET or last save. This version belongs to the viewer's response and is null until the first save. The write checks current access, open PUBLISHED status, guest limits and remaining seats in the same transaction. `guestCount` includes the respondent and must be a positive integer for GOING. For MAYBE or NOT_GOING, send zero or omit it. An identical retry can return the current response without a new write.
 
-When a viewer moves from GOING to MAYBE or NOT_GOING with existing food orders, review the saved response version and send `confirmOrderRemoval: true` to clear those orders in the same transaction. Without confirmation the API returns `409 CONFIRMATION_REQUIRED`. Payment-affecting changes are blocked with `409 PAYMENT_RESET_REQUIRED` until P01. `409 STALE_REVISION`, `CAPACITY_EXCEEDED`, and `RESPONSES_CLOSED` let the caller refresh the latest state. R02/R03 extend this contract with food order editing.
+When a viewer moves from GOING to MAYBE or NOT_GOING with existing food orders, review the saved response version and send `confirmOrderRemoval: true` to clear those orders in the same transaction. Without confirmation the API returns `409 CONFIRMATION_REQUIRED`. `409 STALE_REVISION`, `CAPACITY_EXCEEDED`, and `RESPONSES_CLOSED` let the caller refresh the latest state.
 
-## Proposed food and dashboard DTOs
+### Own food order
+
+`PUT /api/events/:id/my-response` accepts an optional `foodOrders` array for an enabled food feature and a GOING response.
+
 ```json
-{"rsvpStatus":"GOING","guestCount":2,"foodOrders":[{"menuItemId":"uuid-example","quantity":2,"notes":null}],"expectedRevision":5,"confirmReset":false}
+{"rsvpStatus":"GOING","guestCount":2,"foodOrders":[{"menuItemId":"uuid-example","quantity":2,"notes":"ไม่ใส่พริก"}],"expectedRevision":5,"expectedEventRevision":12}
 ```
-The proposed full response editor omits quantities of zero and rejects duplicate menu IDs. Food ordering requires an enabled setting and a GOING response. The proposed own response includes computed amount `{knownSubtotal:"160.00",hasUnknownPrice:false,unknownItemCount:0,totalAmount:"160.00"}` and `isPaid`, `paymentRevision`, `updatedAt`, `paymentResetAt`. When all selected items have unknown prices, `knownSubtotal` is null. With no orders, total is `0.00`. Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity + amount, payment account counts and percentage null when no GOING. Never include LINE user ID; notes visible only to owner of response and organizer. Pagination must not alter summary totals.
+
+When supplied, the array replaces the viewer's selections. Omit it to keep existing orders except on a confirmed departure from GOING. Use an empty array to clear the order. A quantity is a nonnegative safe integer and zero leaves the item unselected. Notes are strings or null and default to null. Duplicate IDs, unknown IDs, IDs from another event, invalid quantities, and orders submitted with food disabled or a non-GOING RSVP return `422 INVALID_MENU`. A saved unavailable item can stay at its previous quantity, decrease, or be removed. A new positive quantity or an increase for an unavailable item returns `422 INVALID_MENU`.
+
+The own-response view's `food` field contains `menu` (items with `id`, `name`, `price`, and `isActive`), `foodOrders` (the viewer's saved positive quantities and notes), and `amount`. The menu includes active items and unavailable items the viewer previously selected. With food disabled, `food` is null. Existing orders become visible again when food is enabled. This endpoint returns only the authenticated viewer's notes.
+
+`amount` is null until the viewer has a GOING response. For GOING, it contains `knownSubtotal`, `totalAmount`, `hasUnknownPrice`, and `unknownItemCount` (the number of selected menu items with no price). All monetary values are decimal baht strings with two decimal places or null. The server sums integer satang exactly. An empty order has subtotal and total `"0.00"`. Mixed orders have a known subtotal and a null total. If every selected price is unknown, both amounts are null.
+
+An RSVP and its food edits commit together. Clients displaying food prices, including the RSVP form, send `expectedEventRevision` with `foodOrders` using the top-level `revision` from the same view. This binds the save to the event the participant reviewed. If the event revision changes before the write, reload after `409 STALE_REVISION` and review current prices. Correct any selection rejected by `INVALID_MENU`. Existing callers may omit `expectedEventRevision`.
+
+Until P01, changes that require a payment reset return `409 PAYMENT_RESET_REQUIRED`. A note-only edit preserves payment state. For a paid response, the guard blocks changes to the known sum or unknown selections. It also blocks a switch between all-unknown and partly priced orders when adding or removing a free item leaves the known sum numerically unchanged.
+
+## Proposed dashboard DTO
+
+Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity and amount, payment account counts and percentage null when no GOING. Omit LINE user IDs. Restrict notes to the response owner and organizer. Pagination must preserve summary totals.
 
 ## Errors and confirmation
 `STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.

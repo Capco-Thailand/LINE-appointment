@@ -1995,6 +1995,181 @@ test('O05 race AC-030 serializes the production close route and a guarded respon
 
 const rsvpPath = '/my-response';
 
+function seedR02Menu(db, event, items) {
+  return db.batch(items.map(([id, price, active = 1], index) => db.prepare(
+    'INSERT INTO menu_items (id,event_id,name,price_satang,is_active,display_order,created_at,updated_at) VALUES (?,?,?,?,?,?,1,1)',
+  ).bind(id, event.id, id, price, active, index)));
+}
+
+test('R02 saves and prices an own food order AC-009 AC-016 AC-017 AC-050', async (t) => {
+  const { db, owner, guest, grant, view, save, state } = await rsvpFixture(t);
+  const event = events.public;
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [['r02-rice', 8051], ['r02-free', 0], ['r02-unknown', null], ['r02-one', 1], ['r02-two', 2]]);
+
+  const input = { rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null, foodOrders: [
+    { menuItemId: 'r02-rice', quantity: 3, notes: 'synthetic private note' },
+    { menuItemId: 'r02-free', quantity: 1 },
+    { menuItemId: 'r02-unknown', quantity: 0 },
+  ] };
+  const first = await rsvpData(await save(event, guest, input));
+  assert.deepEqual(first.food.amount, {
+    knownSubtotal: '241.53', hasUnknownPrice: false, unknownItemCount: 0, totalAmount: '241.53',
+  });
+  assert.deepEqual(first.food.foodOrders, [
+    { menuItemId: 'r02-rice', quantity: 3, notes: 'synthetic private note' },
+    { menuItemId: 'r02-free', quantity: 1, notes: null },
+  ]);
+  assert.deepEqual(first.food.menu.map(({ price }) => price), ['80.51', '0.00', null, '0.01', '0.02']);
+  assert.deepEqual(await rsvpData(await view(event)), first);
+  assert.ok(!(await (await view(event, owner)).text()).includes('synthetic private note'));
+  const stored = await state(event);
+  assert.equal(stored.orders.length, 2);
+  assert.deepEqual(await rsvpData(await save(event, guest, input)), first);
+  assert.deepEqual(await state(event), stored);
+
+  const change = (previous, foodOrders) => save(event, guest, { ...input, expectedRevision: previous.expectedRevision, foodOrders }).then(rsvpData);
+  const fractional = await change(first, [{ menuItemId: 'r02-one', quantity: 1 }, { menuItemId: 'r02-two', quantity: 1 }]);
+  assert.equal(fractional.food.amount.totalAmount, '0.03');
+  const mixed = await change(fractional, [{ menuItemId: 'r02-free', quantity: 1 }, { menuItemId: 'r02-unknown', quantity: 2 }]);
+  assert.deepEqual(mixed.food.amount, { knownSubtotal: '0.00', hasUnknownPrice: true, unknownItemCount: 1, totalAmount: null });
+  const unknown = await change(mixed, [{ menuItemId: 'r02-unknown', quantity: 2 }]);
+  assert.deepEqual(unknown.food.amount, { knownSubtotal: null, hasUnknownPrice: true, unknownItemCount: 1, totalAmount: null });
+  const huge = await change(unknown, [{ menuItemId: 'r02-rice', quantity: Number.MAX_SAFE_INTEGER }]);
+  assert.equal(huge.food.amount.totalAmount, '725169611999197185.41');
+  const empty = await change(huge, []);
+  assert.deepEqual(empty.food.amount, { knownSubtotal: '0.00', hasUnknownPrice: false, unknownItemCount: 0, totalAmount: '0.00' });
+  assert.deepEqual((await state(event)).orders, []);
+});
+
+test('R02 guards a reviewed menu revision before and during a save', async (t) => {
+  const { db, owner, guest, grant, view, save, state, request } = await rsvpFixture(t);
+  const event = events.public;
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [['r02-reviewed-price', 1050]]);
+  const foodOrders = [{ menuItemId: 'r02-reviewed-price', quantity: 1 }];
+  async function priceChange(price, expectedRevision) {
+    return rsvpData(await organizerWrite(request, event, '/menu/r02-reviewed-price', owner, { price, expectedRevision }));
+  }
+  const order = (reviewed, database) => save(event, guest, {
+    rsvpStatus: 'GOING', guestCount: 1, expectedRevision: reviewed.expectedRevision, expectedEventRevision: reviewed.revision, foodOrders,
+  }, database);
+
+  const first = await rsvpData(await view(event));
+  await priceChange('11.00', first.revision);
+  const beforeStale = await state(event);
+  assert.equal((await rsvpData(await order(first), 409)).code, 'STALE_REVISION');
+  assert.deepEqual(await state(event), beforeStale);
+
+  const second = await rsvpData(await view(event));
+  const race = interceptRsvpBatch(db, () => priceChange('12.00', second.revision));
+  assert.equal((await rsvpData(await order(second, race), 409)).code, 'STALE_REVISION');
+  const afterRace = await state(event);
+  assert.deepEqual(afterRace.responses, []);
+  assert.deepEqual(afterRace.orders, []);
+  assert.deepEqual(afterRace.guards, []);
+
+  const latest = await rsvpData(await view(event));
+  const saved = await rsvpData(await order(latest));
+  assert.equal(saved.food.amount.totalAmount, '12.00');
+  const headcount = await rsvpData(await save(event, guest, {
+    rsvpStatus: 'GOING', guestCount: 2, expectedRevision: saved.expectedRevision,
+  }));
+  assert.deepEqual(headcount.food.foodOrders, saved.food.foodOrders);
+});
+
+test('R02 guards changes between unknown and partly priced paid orders', async (t) => {
+  const { db, guest, grant, save, state } = await rsvpFixture(t);
+  const event = events.public;
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [['r02-unknown', null], ['r02-free', 0]]);
+  const unknown = { menuItemId: 'r02-unknown', quantity: 1 };
+  const free = { menuItemId: 'r02-free', quantity: 1 };
+  const order = (foodOrders, expectedRevision) => save(event, guest, { rsvpStatus: 'GOING', guestCount: 1, expectedRevision, foodOrders });
+  const paid = (value) => db.prepare('UPDATE event_responses SET is_paid = ? WHERE event_id = ?').bind(value, event.id).run();
+  const first = await rsvpData(await order([unknown], null));
+  await paid(1);
+  const allUnknown = await state(event);
+  assert.equal((await rsvpData(await order([unknown, free], first.expectedRevision), 409)).code, 'PAYMENT_RESET_REQUIRED');
+  assert.deepEqual(await state(event), allUnknown);
+  await paid(0);
+  const mixed = await rsvpData(await order([unknown, free], first.expectedRevision));
+  await paid(1);
+  const partlyKnown = await state(event);
+  assert.equal((await rsvpData(await order([unknown], mixed.expectedRevision), 409)).code, 'PAYMENT_RESET_REQUIRED');
+  assert.deepEqual(await state(event), partlyKnown);
+});
+
+test('R02 guards unavailable and invalid food orders AC-010 AC-040', async (t) => {
+  const { db, guest, grant, view, save, state } = await rsvpFixture(t);
+  const event = events.public;
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [
+    ['r02-available', 1050], ['r02-equal-price', 1050], ['r02-inactive', 1050, 0], ['r02-no-price', null],
+  ]);
+  await seedR02Menu(db, events.other, [['r02-foreign', 1050]]);
+  const line = (menuItemId, quantity, notes) => ({ menuItemId, quantity, notes });
+  const available = 'r02-available';
+  const existing = line(available, 2, 'previous note');
+  const going = { rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null };
+  const first = await rsvpData(await save(event, guest, { ...going, foodOrders: [existing] }));
+  const change = (foodOrders, overrides, database) =>
+    save(event, guest, { ...going, expectedRevision: first.expectedRevision, guestCount: 2, foodOrders, ...overrides }, database);
+  const before = await state(event);
+  for (const orders of [[line('r02-foreign', 1)], [line('missing', 0)], [existing, line(available, 0)],
+    [line(available, -1)], [line(available, 1.5)], [line(available, 1, {})], [line('r02-inactive', 1)]]) {
+    assert.equal((await rsvpData(await change(orders), 422)).code, 'INVALID_MENU');
+    assert.deepEqual(await state(event), before);
+  }
+  assert.equal((await rsvpData(await change([], { rsvpStatus: 'MAYBE', guestCount: 0 }), 422)).code, 'INVALID_MENU');
+  assert.deepEqual(await state(event), before);
+
+  const disableItem = () => db.prepare('UPDATE menu_items SET is_active = 0 WHERE id = ?').bind(available).run();
+  const race = interceptRsvpBatch(db, disableItem);
+  assert.equal((await rsvpData(await change([line(available, 3)], {}, race), 422)).code, 'INVALID_MENU');
+  assert.deepEqual(await state(event), before);
+  const inactive = await rsvpData(await view(event));
+  assert.equal(inactive.food.menu.find(({ id }) => id === available).isActive, false);
+  assert.deepEqual(inactive.food.foodOrders, [existing]);
+  assert.equal((await rsvpData(await change([line(available, 3)]), 422)).code, 'INVALID_MENU');
+
+  const setFood = (enabled) => db.prepare('UPDATE events SET enable_food_ordering = ? WHERE id = ?').bind(enabled, event.id).run();
+  await setFood(0);
+  assert.equal((await rsvpData(await view(event))).food, null);
+  const disabled = await state(event);
+  assert.equal((await rsvpData(await change([]), 422)).code, 'INVALID_MENU');
+  assert.deepEqual(await state(event), disabled);
+  const preserved = await rsvpData(await change(undefined));
+  assert.equal(preserved.food, null);
+  assert.deepEqual((await state(event)).orders, before.orders);
+  await setFood(1);
+  assert.deepEqual((await rsvpData(await view(event))).food.foodOrders, [existing]);
+
+  const partial = [line(available, 1, 'reduced note')];
+  const version = { expectedRevision: preserved.expectedRevision };
+  const beforeFailure = await state(event);
+  await db.prepare(`CREATE TRIGGER r02_ignore_order_update BEFORE UPDATE ON food_orders
+    BEGIN SELECT RAISE(IGNORE); END`).run();
+  assert.equal((await rsvpData(await change(partial, version), 500)).code, 'INTERNAL_ERROR');
+  assert.deepEqual(await state(event), beforeFailure);
+  await db.prepare('DROP TRIGGER r02_ignore_order_update').run();
+  const reduced = await rsvpData(await change(partial, version));
+  assert.deepEqual(reduced.food.foodOrders, partial);
+  assert.equal(reduced.food.amount.totalAmount, '10.50');
+
+  await db.prepare('UPDATE event_responses SET is_paid = 1 WHERE event_id = ?').bind(event.id).run();
+  const paid = { expectedRevision: reduced.expectedRevision };
+  const beforePayment = await state(event);
+  for (const orders of [[], [line(available, 1, 'reduced note'), line('r02-no-price', 1)]]) {
+    assert.equal((await rsvpData(await change(orders, paid), 409)).code, 'PAYMENT_RESET_REQUIRED');
+    assert.deepEqual(await state(event), beforePayment);
+  }
+  const equalPrice = await rsvpData(await change([line('r02-equal-price', 1, 'same total')], paid));
+  assert.equal(equalPrice.food.amount.totalAmount, '10.50');
+  assert.equal((await state(event)).responses[0].is_paid, 1);
+  assert.ok(equalPrice.food.menu.every(({ id }) => id !== available));
+});
+
 async function rsvpFixture(t) {
   const fixture = await accessFixture(t);
   const { db, login, request, read } = fixture;
@@ -2051,7 +2226,7 @@ test('R01 access AC-013 requires an authorized session and protects foreign resp
   const raw = await reply.text();
   assert.equal(JSON.parse(raw).data.response, null);
   assert.equal(JSON.parse(raw).data.summary.goingCount, 2);
-  for (const value of [users.guest, users.owner, event.token, 'line_user_id', 'foodOrders', 'paymentRevision']) {
+  for (const value of [users.guest, users.owner, event.token, 'line_user_id', 'paymentRevision']) {
     assert.ok(!raw.includes(value));
   }
   assert.equal((await db.prepare('SELECT user_id FROM event_responses WHERE event_id = ?').bind(event.id).first()).user_id, users.guest);
@@ -2296,7 +2471,7 @@ test('R01 payment Q-02 AC-029 confirms only the reviewed own orders, gates P01 a
   const reviewedReply = await view(event);
   const reviewed = await reviewedReply.text();
   assert.equal(JSON.parse(reviewed).data.response.hasFoodOrders, true);
-  assert.ok(!reviewed.includes('private order text'));
+  assert.ok(reviewed.includes('private order text'));
   const before = await state(event);
   assert.equal((await rsvpData(await save(event, guest, decline), 409)).code, 'CONFIRMATION_REQUIRED');
   assert.deepEqual(await state(event), before);
