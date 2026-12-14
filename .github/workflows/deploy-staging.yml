@@ -1,0 +1,91 @@
+name: Deploy Gathering to staging
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+env:
+  STAGING_ORIGIN: https://gathering-staging.gathering-line-c286c13e.workers.dev
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    if: github.event.pull_request.merged == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: gathering-staging-deploy
+      queue: max
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    environment:
+      name: staging
+      url: ${{ env.STAGING_ORIGIN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4f41551a30e30af803 # v6
+        with:
+          # Build the commit that landed on main, including for PRs from forks.
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run staging:build
+      - run: npm run staging:dry-run
+      - name: Check that this commit is still on the tip of main
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$(git rev-parse HEAD)" == "$main_sha" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::A newer main commit supersedes this release.'
+          fi
+      - name: Migrate and deploy to Cloudflare staging
+        if: steps.revision.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo '::error::Set CLOUDFLARE_API_TOKEN in the GitHub staging environment.'
+            exit 1
+          fi
+          npm run staging:migrate
+          npm run staging:deploy
+      - name: Verify staging
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          entry="$(grep -oE '<script[^>]*src="/assets/[A-Za-z0-9_-]+\.js"' dist/client/index.html)"
+          ready=false
+          for _ in {1..5}; do
+            if curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/staging-home.html" "$STAGING_ORIGIN/" &&
+              grep -Fq "$entry" "$RUNNER_TEMP/staging-home.html"; then
+              status="$(curl --silent --show-error --max-time 15 --output "$RUNNER_TEMP/staging-events.json" --write-out '%{http_code}' "$STAGING_ORIGIN/api/events")" || status=000
+              if [[ "$status" == 401 ]] && jq -e '.error.code == "UNAUTHENTICATED"' "$RUNNER_TEMP/staging-events.json"; then
+                ready=true
+                break
+              fi
+            fi
+            sleep 3
+          done
+          if [[ "$ready" != true ]]; then
+            echo '::error::Staging is not serving the built app and its signed-out events API.'
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 15 "$STAGING_ORIGIN/api/health" | jq -e '.data.status == "ok"'
+          curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/staging-event.html" "$STAGING_ORIGIN/e/staging-smoke"
+          grep -Fq "$entry" "$RUNNER_TEMP/staging-event.html"
+          status="$(curl --silent --show-error --max-time 15 --output "$RUNNER_TEMP/staging-unknown.json" --write-out '%{http_code}' "$STAGING_ORIGIN/api/unknown")"
+          [[ "$status" == 404 ]]
+          jq -e '.error.code == "NOT_FOUND"' "$RUNNER_TEMP/staging-unknown.json"
