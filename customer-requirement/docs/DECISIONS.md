@@ -32,10 +32,10 @@ Source: PRD v1.1. Approved product decisions are not to be overwritten by agent 
 | Q-01 | Draft date: PRD §8.3 requires date/time, duplicate has none and §14 requires before publish. Can incomplete drafts save? | Propose title required and date/restaurant required at publish; confirm before O01. |
 | Q-02 | When GOING becomes MAYBE/NOT_GOING, retain inactive orders or clear them? PRD only says exclude and reset. | Propose clear own active orders with warning; confirm before R01; do not silently delete. |
 | Q-03 | Existing inactive menu quantity: can user reduce/remove but not increase? | Preserve stored order; propose reduce/remove allowed, increase forbidden; confirm before R02. |
-| Q-04 | If organizer disables/re-enables food or payment after responses, how to handle preserved orders, totals and reset? | Preserve data, hide disabled sections; define exact transition rules before enabling config mutation on published event. |
+| Q-04 | If organizer disables/re-enables food or payment after responses, how to handle preserved orders, totals and reset? | Confirmed for R02 food history and P02 payment tracking. See the dated decisions below. |
 | Q-05 | Which general fields are editable CLOSED? Does expired deadline edit reopen implicitly? | Propose title/description/date/time/location/restaurant contact/deadline only, no menu/price or settings affecting responses; explicit reopen required. Confirm before O05. |
 | Q-06 | Numeric/text limits, max event size, page sizes, load profile and rate limits? | Bound safely; derive from POC/usage and confirm no hidden product restriction before release. |
-| Q-07 | What counts as payment-eligible GOING response, behavior for no food orders and payment flag changes? | Propose only existing GOING response with enabled tracking; no orders total 0; confirm before P02. |
+| Q-07 | What counts as payment-eligible GOING response, behavior for no food orders and payment flag changes? | Confirmed for P02. Payment reporting requires a saved GOING response with a saved food order and enabled tracking. |
 | Q-08 | Repeat link access and canceled published event access for newly forwarded link? | Preserve prior grants; propose valid published token still displays read-only cancellation. Confirm before A03. |
 | Q-09 | Privacy notice, retention/deletion, data location and operational owner? | No public release until approved. |
 | Q-10 | RPO/RTO, alert thresholds, backup/export and maintenance mechanism? | Define and rehearse before release; no guarantee in docs. |
@@ -71,3 +71,7 @@ The requester approved warning the participant and asking for confirmation befor
 ### 2026-12-14 — Q-03, Q-04 and P-05 food orders
 
 R02 preserves orders for unavailable menu items and allows participants to reduce or remove those quantities. When food ordering is disabled, the food view is hidden and saved orders are available again when it is enabled. Food amounts use integer satang for storage and calculation and decimal baht strings in the API. [R02 plan](../../docs/implementation-plan/r02-order-food-with-exact-totals.md)
+
+### 2026-12-14 — Q-04 and Q-07 payment reporting
+
+P02 requires a saved GOING response with at least one saved food order and enabled payment tracking. Orders with unknown or zero prices qualify. Disabled tracking hides the status and controls, blocks payment reports, and preserves the saved history. Re-enabling tracking restores eligible saved status subject to P01 obligation resets. O05 governs organizer permissions on published events. [P02 plan and approval](../../docs/implementation-plan/p02-report-own-payment-status.md)

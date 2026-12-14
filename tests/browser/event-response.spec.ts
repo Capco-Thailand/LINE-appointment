@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { browserAuthDatabase, test } from '../support/browser-auth';
 import { browserEvents } from '../support/browser-events';
 import type { OwnResponseView } from '../../src/shared/event-response';
+import { eventSnapshotHeader } from '../../src/shared/my-events';
 
 test.use({ authDb: browserAuthDatabase });
 
@@ -55,6 +56,145 @@ async function captureResponse(page: Page, info: TestInfo, ticket = 'R01', food 
     await reference.close();
   }
 }
+
+test('P02 AC-019–021 AC-031 AC-039 AC-041 reports an unknown order and refreshes without losing RSVP edits', async ({ page, line, authDb }, info) => {
+  const event = { id: crypto.randomUUID(), token: 'p02-' + crypto.randomUUID() };
+  const { db } = authDb;
+  const itemId = crypto.randomUUID();
+  await db.batch([
+    db.prepare(`INSERT INTO events (id,organizer_id,share_token,title,status,published_at,created_at,updated_at)
+      SELECT ?,organizer_id,?,'นัดทดสอบแจ้งการชำระเงิน','PUBLISHED',1,1,1 FROM events WHERE id = ?`)
+      .bind(event.id, event.token, browserEvents.active.id),
+    db.prepare(`INSERT INTO menu_items (id,event_id,name,price_satang,display_order,created_at,updated_at)
+      VALUES (?,?,'ของหวาน',NULL,0,1,1)`).bind(itemId, event.id),
+  ]);
+  await line.mode('in-client');
+  await openInvitation(page, event);
+  const form = page.getByRole('form', { name: formName });
+  const saved = page.getByRole('region', { name: savedName });
+  const payment = page.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' });
+  const pay = payment.getByRole('button', { name: 'แจ้งว่าจ่ายแล้ว', exact: true });
+  const unpay = payment.getByRole('button', { name: 'แจ้งว่ายังไม่จ่าย', exact: true });
+  const count = form.getByRole('spinbutton', { name: countName });
+  const quantity = form.getByRole('spinbutton', { name: /ของหวาน/ });
+  const status = payment.getByRole('status');
+  await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
+  await expect(payment).toHaveCount(0);
+  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await quantity.fill('1');
+  await form.getByRole('button', { name: saveName, exact: true }).click();
+  await expect(saved).toContainText('ยังไม่ระบุราคาอาหารที่เลือก');
+  await expect(payment.getByText('ยังไม่จ่าย', { exact: true })).toBeVisible();
+  await expect(payment.getByText(/แจ้งของคุณเอง/)).toBeVisible();
+
+  await count.fill('2');
+  await quantity.fill('3');
+  await pay.focus();
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('บันทึกสถานะการชำระเงินแล้ว');
+  await expect(status).toBeFocused();
+  await expect(payment.getByText('จ่ายแล้ว', { exact: true })).toBeVisible();
+  await expect(count).toHaveValue('2');
+  await expect(quantity).toHaveValue('3');
+  const reference = await page.context().newPage();
+  const original = page.viewportSize()!;
+  try {
+    await reference.goto(new URL('../../design/page/response.html', import.meta.url).href);
+    const referencePayment = reference.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' });
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await reference.setViewportSize({ width, height: 900 });
+      for (const target of [page, reference]) {
+        expect(await target.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
+      expect((await unpay.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expect(referencePayment.getByRole('button', { name: 'แจ้งว่ายังไม่จ่าย' })).toBeVisible();
+      for (const [label, target] of [['Application', page], ['Response reference', reference]] as const) {
+        await info.attach('P02 ' + label + ' at ' + width + ' px', {
+          body: await target.locator('main').screenshot(), contentType: 'image/png',
+        });
+      }
+    }
+  } finally {
+    await page.setViewportSize(original);
+    await reference.close();
+  }
+  await unpay.click();
+  await expect(pay).toBeVisible();
+  const competingReport = (isPaid: boolean, paymentRevision: number) => page.evaluate(async ({ id, isPaid, paymentRevision }) => {
+    const { data: { csrfToken } } = await (await fetch('/api/me')).json();
+    return (await fetch('/api/events/' + id + '/my-payment', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ isPaid, paymentRevision }),
+    })).status;
+  }, { id: event.id, isPaid, paymentRevision });
+  expect(await competingReport(true, 2)).toBe(200);
+  await pay.click();
+  const stale = payment.getByRole('alert');
+  await expect(stale).toContainText('ข้อมูลการชำระเงินเปลี่ยนแล้ว');
+  await expect(stale).toBeFocused();
+  await screenshot(page, info, 'P02 stale payment with pending food and RSVP edits');
+  await payment.getByRole('button', { name: refreshName }).click();
+  await expect(unpay).toBeEnabled();
+  await expect(count).toHaveValue('2');
+  await expect(quantity).toHaveValue('3');
+  await expect(status).toBeFocused();
+
+  expect(await competingReport(false, 3)).toBe(200);
+  await unpay.click();
+  await expect(stale).toBeFocused();
+  await quantity.fill('1');
+  await form.getByRole('button', { name: saveName, exact: true }).click();
+  const responseStatus = form.getByText('บันทึกคำตอบแล้ว', { exact: true });
+  await expect(responseStatus).toBeFocused();
+  await expect(saved).toContainText('เข้าร่วม · 2 คน');
+  await expect(pay).toBeEnabled();
+  await expect(payment.getByRole('button', { name: refreshName })).toHaveCount(0);
+  await pay.click();
+  await expect(unpay).toBeEnabled();
+
+  await db.prepare('UPDATE events SET response_deadline = 1 WHERE id = ?').bind(event.id).run();
+  await page.reload();
+  await expect(form.getByRole('button', { name: saveName })).toHaveCount(0);
+  await expect(unpay).toBeEnabled();
+  line.afterEventResponse = async (request, response) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/my-response')) return new Response(null, { status: 503 });
+    if (!path.endsWith('/my-payment') || !response.ok) return response;
+    const headers = new Headers(response.headers);
+    headers.set(eventSnapshotHeader, '1');
+    return new Response(response.body, { status: response.status, headers });
+  };
+  await unpay.click();
+  await expect(status).toHaveText('บันทึกสถานะการชำระเงินแล้ว กรุณาดูข้อมูลล่าสุด');
+  await expect(unpay).toBeDisabled();
+  line.afterEventResponse = undefined;
+  await form.getByRole('button', { name: refreshName }).click();
+  await expect(status).toHaveText('บันทึกสถานะการชำระเงินแล้ว');
+  await expect(pay).toBeEnabled();
+  await expect(form.getByText('โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก')).toBeFocused();
+
+  await db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(event.id).run();
+  await pay.click();
+  const disabled = page.getByRole('alert').filter({ hasText: 'ปิดการติดตามการชำระเงินแล้ว' });
+  await expect(disabled).toBeFocused();
+  await expect(payment).toHaveCount(0);
+  await expect(page.getByText('ยังไม่จ่าย', { exact: true })).toHaveCount(0);
+  await screenshot(page, info, 'P02 tracking disabled feedback without stale payment status');
+  await page.getByRole('group', { name: 'การอัปเดตสถานะการชำระเงิน' }).getByRole('button', { name: refreshName }).click();
+  await expect(pay).toHaveCount(0);
+  await expect(page.getByText('โหลดสถานะการชำระเงินล่าสุดแล้ว', { exact: true })).toBeFocused();
+  await page.reload();
+  await expect(saved).toContainText('เข้าร่วม');
+  await expect(payment).toHaveCount(0);
+  for (const terminal of ['COMPLETED', 'CANCELLED']) {
+    await db.prepare('UPDATE events SET status = ?, enable_payment_tracking = 1 WHERE id = ?').bind(terminal, event.id).run();
+    await page.reload();
+    await expect(payment.getByText('ยังไม่จ่าย', { exact: true })).toBeVisible();
+    await expect(payment.getByRole('button')).toHaveCount(0);
+    await screenshot(page, info, 'P02 read-only payment on ' + terminal);
+  }
+});
 
 test('P01 own AC-022 and AC-041 reviews a paid order edit and departure', async ({ page, line, authDb }, info) => {
   await line.mode('in-client');

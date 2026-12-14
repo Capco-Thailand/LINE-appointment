@@ -50,6 +50,19 @@ export type ResponsePreview = {
   confirmationToken: string | null;
 };
 
+export type OwnPaymentInput = {
+  isPaid: boolean;
+  paymentRevision: number;
+};
+
+export type OwnPayment = OwnPaymentInput & {
+  paymentUpdatedAt: string | null;
+};
+
+export function canReportPayment(status: EventStatus) {
+  return status === 'PUBLISHED' || status === 'CLOSED';
+}
+
 export function formatSatang(satang: bigint) {
   return `${satang / 100n}.${String(satang % 100n).padStart(2, '0')}`;
 }
@@ -94,6 +107,7 @@ export type OwnResponseView = {
   maxGuestsPerResponse: number | null;
   maxHeadcount: number;
   food: { menu: ResponseMenuItem[]; foodOrders: FoodOrder[]; amount: FoodAmount | null } | null;
+  payment: OwnPayment | null;
   paymentResetAt: string | null;
   summary: {
     goingCount: number | null;
