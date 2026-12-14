@@ -23,6 +23,7 @@ import {
 import { isConfirmationToken, paymentConfirmation, staleConfirmation } from './payment-confirmation.ts';
 import { resetPayment } from './event-payment.ts';
 import { duplicateStatements } from './event-duplicate.ts';
+import { dashboardPage, dashboardQueries } from './event-dashboard.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
 const shareTokenFormat = /^[A-Za-z0-9_-]{1,256}$/;
@@ -471,6 +472,19 @@ async function readOwnResponse(c: Context<ApiEnv>) {
   const { snapshot } = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
   const row = await snapshot().get();
   return row ? ownResponseResponse(c, row) : notFound(c);
+}
+
+async function readDashboard(c: Context<ApiEnv>) {
+  const actorId = c.get('session').user.id;
+  const db = drizzle(c.env.DB);
+  const eventId = c.req.param('id') ?? '';
+  const { event, read } = dashboardQueries(db, eventId, actorId, canReadEvent(db, actorId));
+  const page = dashboardPage(eventId, c.req.queries());
+  if (!page) {
+    return await event.get() ? apiError(c, 400, 'INVALID_REQUEST', invalidRequest) : notFound(c);
+  }
+  const dashboard = await read(page);
+  return dashboard ? c.json({ data: dashboard }) : notFound(c);
 }
 
 async function saveOwnPayment(c: Context<ApiEnv>) {
@@ -968,6 +982,7 @@ export const eventRoutes = new Hono<ApiEnv>()
     return event ? canonicalEventResponse(c, event, actorId) : notFound(c);
   })
   .get('/:id/my-response', requireSession, readOwnResponse)
+  .get('/:id/dashboard', requireSession, readDashboard)
   .post('/:id/my-response/preview', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
   .put('/:id/my-response', requireAuthenticatedMutation, limitConfirmedEventBody(true), saveOwnResponse)
   .patch('/:id/my-payment', requireAuthenticatedMutation, limitEventBody, saveOwnPayment)

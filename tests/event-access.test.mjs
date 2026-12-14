@@ -2468,6 +2468,185 @@ async function rsvpData(reply, status = 200) {
 
 const paymentPath = '/my-payment';
 
+test('P03 dashboard access AC-018 AC-039 scopes private notes and makes disabled data unavailable', async (t) => {
+  const { db, owner, guest, outsider, grant, read, save, request } = await rsvpFixture(t);
+  const event = events.public;
+  const dashboard = (actor, target = event, query = '') => read(target, actor, '/dashboard' + query);
+  assert.equal((await dashboard()).status, 401);
+  await assertPrivateNotFound(await dashboard(guest));
+  await assertPrivateNotFound(await dashboard(outsider, events.missing));
+  await assertPrivateNotFound(await dashboard(outsider, event, '?cursor=bad'));
+  assert.equal((await grant(event, guest)).status, 200);
+  assert.equal((await grant(event, outsider)).status, 200);
+  assert.equal((await rsvpData(await dashboard(outsider))).viewerRole, 'participant');
+  assert.equal((await rsvpData(await dashboard(owner, events.draft))).viewerRole, 'organizer');
+
+  await seedR02Menu(db, event, [['p03-private', 8250]]);
+  for (const [actor, notes] of [[guest, 'guest note'], [owner, 'owner note']]) {
+    await rsvpData(await save(event, actor, {
+      rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null,
+      foodOrders: [{ menuItemId: 'p03-private', quantity: 1, notes }],
+    }));
+  }
+  await seedR02Menu(db, events.other, [['p03-foreign', 99]]);
+  assert.equal((await grant(events.other, guest)).status, 200);
+  await rsvpData(await save(events.other, guest, {
+    rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null,
+    foodOrders: [{ menuItemId: 'p03-foreign', quantity: 1, notes: 'foreign note' }],
+  }));
+
+  for (const [actor, guestNote, ownerNote] of [[owner, true, true], [guest, true, false], [outsider, false, false]]) {
+    const data = await rsvpData(await dashboard(actor));
+    const byName = Object.fromEntries(data.participants.items.map((row) => [row.displayName, row]));
+    assert.equal(Object.hasOwn(byName.guest.foodOrders[0], 'notes'), guestNote);
+    assert.equal(Object.hasOwn(byName.owner.foodOrders[0], 'notes'), ownerNote);
+    if (guestNote) assert.equal(byName.guest.foodOrders[0].notes, 'guest note');
+    if (ownerNote) assert.equal(byName.owner.foodOrders[0].notes, 'owner note');
+    const raw = JSON.stringify(data);
+    for (const value of [event.token, 'foreign note', 'p03-foreign', 'lineUserId', 'csrfToken', 'paymentRevision']) {
+      assert.equal(raw.includes(value), false, value);
+    }
+  }
+
+  await db.prepare('UPDATE events SET enable_food_ordering = 0, enable_payment_tracking = 0 WHERE id = ?').bind(event.id).run();
+  const disabled = await rsvpData(await dashboard(owner));
+  assert.equal(Object.hasOwn(disabled, 'food'), false);
+  assert.equal(Object.hasOwn(disabled, 'payments'), false);
+  assert.ok(disabled.participants.items.every((row) =>
+    ['foodOrders', 'foodAmount', 'isPaid'].every((key) => !Object.hasOwn(row, key))));
+  await db.prepare('UPDATE events SET enable_payment_tracking = 1 WHERE id = ?').bind(event.id).run();
+  const paymentOnly = await rsvpData(await dashboard(owner));
+  assert.ok(paymentOnly.participants.items.every((row) => Object.hasOwn(row, 'isPaid') && !Object.hasOwn(row, 'foodAmount')));
+  await db.prepare('UPDATE events SET enable_food_ordering = 1, enable_payment_tracking = 1 WHERE id = ?').bind(event.id).run();
+  assert.ok(JSON.stringify(await rsvpData(await dashboard(owner))).includes('guest note'));
+  await db.prepare('DELETE FROM event_access WHERE event_id = ? AND user_id = ?').bind(event.id, users.guest).run();
+  await assertPrivateNotFound(await dashboard(guest));
+  assert.equal((await request('/api/auth/logout', { method: 'POST', headers: outsider })).status, 204);
+  assert.equal((await dashboard(outsider)).status, 401);
+});
+
+test('P03 dashboard totals AC-014 AC-017 AC-029 AC-039 stay exact, whole-event and current across pages', async (t) => {
+  const { db, owner, guest, grant, read, save, view, request } = await rsvpFixture(t);
+  const event = events.public;
+  const dashboard = (query = '', target = event) => read(target, owner, '/dashboard' + query).then(rsvpData);
+  assert.deepEqual((await dashboard()).summary, {
+    goingCount: '0', goingAccountCount: 0, maybeAccountCount: 0, notGoingAccountCount: 0, responseAccountCount: 0,
+  });
+  assert.deepEqual((await dashboard()).payments, {
+    paidAccountCount: 0, unpaidAccountCount: 0, completionPercent: null,
+  });
+  assert.equal((await dashboard()).food.totalQuantity, '0');
+  assert.deepEqual((await dashboard()).participants, { items: [], nextCursor: null });
+
+  await seedR02Menu(db, event, [['p03-rice', 8051], ['p03-free', 0], ['p03-unknown', null], ['p03-legacy', 275]]);
+  await grant(event);
+  const guestSaved = await rsvpData(await save(event, guest, {
+    rsvpStatus: 'GOING', guestCount: 2, expectedRevision: null, foodOrders: [
+      { menuItemId: 'p03-rice', quantity: Number.MAX_SAFE_INTEGER },
+      { menuItemId: 'p03-free', quantity: 1 },
+      { menuItemId: 'p03-unknown', quantity: 3 },
+    ],
+  }));
+  const ownerSaved = await rsvpData(await save(event, owner, { rsvpStatus: 'GOING', guestCount: 3, expectedRevision: null }));
+  await db.batch([
+    db.prepare(`INSERT INTO users (id, line_user_id, display_name, created_at, updated_at)
+      VALUES ('p03-extra', 'p03-extra-line', 'Another responder', 1, 1)`),
+    db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, is_paid, created_at, updated_at)
+      VALUES ('p03-maybe', ?, ?, 'MAYBE', 1, 1, 1), ('p03-no', ?, 'p03-extra', 'NOT_GOING', 1, 1, 1)`)
+      .bind(event.id, users.outsider, event.id),
+    db.prepare(`INSERT INTO food_orders (id, response_id, menu_item_id, quantity, notes, created_at, updated_at)
+      VALUES ('p03-retained', 'p03-no', 'p03-legacy', 7, 'retained note', 1, 1)`),
+  ]);
+
+  const report = (input) => organizerWrite(request, event, paymentPath, guest, input);
+  const beforePayment = await dashboard();
+  assert.equal(beforePayment.payments.paidAccountCount, 0);
+  const paid = await rsvpData(await report({ isPaid: true, paymentRevision: guestSaved.payment.paymentRevision }));
+  assert.equal(paid.revision, ownerSaved.revision);
+  const first = await dashboard('?limit=2');
+  assert.deepEqual(first.summary, {
+    goingCount: '5', goingAccountCount: 2, maybeAccountCount: 1, notGoingAccountCount: 1, responseAccountCount: 4,
+  });
+  assert.deepEqual(first.payments, { paidAccountCount: 1, unpaidAccountCount: 1, completionPercent: 50 });
+  assert.deepEqual(first.food, {
+    items: [
+      { menuItemId: 'p03-rice', name: 'p03-rice', quantity: '9007199254740991', knownAmount: '725169611999197185.41' },
+      { menuItemId: 'p03-free', name: 'p03-free', quantity: '1', knownAmount: '0.00' },
+      { menuItemId: 'p03-unknown', name: 'p03-unknown', quantity: '3', knownAmount: null },
+    ],
+    totalQuantity: '9007199254740995', knownSubtotal: '725169611999197185.41', unknownItemCount: 1,
+  });
+  assert.ok(first.participants.nextCursor);
+  const second = await dashboard('?limit=2&cursor=' + first.participants.nextCursor);
+  assert.equal(second.participants.nextCursor, null);
+  const rows = [...first.participants.items, ...second.participants.items];
+  assert.equal(new Set(rows.map(({ id }) => id)).size, 4);
+  assert.equal(rows.find(({ displayName }) => displayName === 'guest').isPaid, true);
+  assert.equal(rows.find(({ displayName }) => displayName === 'guest').foodAmount.totalAmount, null);
+  assert.equal(rows.find(({ displayName }) => displayName === 'owner').isPaid, false);
+  assert.ok(rows.filter(({ rsvpStatus }) => rsvpStatus !== 'GOING').every((row) => !Object.hasOwn(row, 'isPaid')));
+  for (const key of ['summary', 'food', 'payments']) assert.deepEqual(second[key], first[key]);
+  for (const query of ['?limit=0', '?limit=51', '?limit=1&limit=2', '?cursor=bad', '?cursor=']) {
+    assert.equal((await rsvpData(await read(event, owner, '/dashboard' + query), 400)).code, 'INVALID_REQUEST');
+  }
+  assert.equal((await rsvpData(await read(events.other, owner, '/dashboard?cursor=' + first.participants.nextCursor), 400)).code, 'INVALID_REQUEST');
+
+  const updatedRsvp = await rsvpData(await save(event, owner, {
+    rsvpStatus: 'GOING', guestCount: 4, expectedRevision: ownerSaved.expectedRevision,
+  }));
+  assert.equal((await dashboard()).summary.goingCount, '6');
+  const priceProposal = { price: '80.52', expectedRevision: updatedRsvp.revision };
+  const pricePath = '/menu/p03-rice';
+  const priceReview = await rsvpData(await organizerWrite(request, event, pricePath + '/preview', owner, priceProposal, 'POST'));
+  await rsvpData(await organizerWrite(request, event, pricePath, owner, { ...priceProposal, confirmationToken: priceReview.confirmationToken }));
+  const current = await dashboard();
+  assert.equal(current.food.knownSubtotal, '725259683991744595.32');
+  assert.equal(current.payments.paidAccountCount, 0);
+
+  const reset = await rsvpData(await view(event, guest));
+  const repaid = await rsvpData(await report({ isPaid: true, paymentRevision: reset.payment.paymentRevision }));
+  assert.deepEqual((await dashboard()).payments, { paidAccountCount: 1, unpaidAccountCount: 1, completionPercent: 50 });
+  const leaving = { rsvpStatus: 'NOT_GOING', guestCount: 0, expectedRevision: repaid.expectedRevision };
+  const impact = await rsvpData(await organizerWrite(request, event, rsvpPath + '/preview', guest, leaving, 'POST'));
+  assert.deepEqual([impact.resetsPaid, impact.removesOrders], [true, true]);
+  const departed = await rsvpData(await save(event, guest, {
+    ...leaving, confirmOrderRemoval: true, confirmationToken: impact.confirmationToken,
+  }));
+  assert.equal(departed.response.rsvpStatus, 'NOT_GOING');
+  const afterDeparture = await dashboard();
+  assert.deepEqual(afterDeparture.summary, {
+    goingCount: '4', goingAccountCount: 1, maybeAccountCount: 1, notGoingAccountCount: 2, responseAccountCount: 4,
+  });
+  assert.deepEqual(afterDeparture.food, { items: [], totalQuantity: '0', knownSubtotal: '0.00', unknownItemCount: 0 });
+  assert.deepEqual(afterDeparture.payments, { paidAccountCount: 0, unpaidAccountCount: 1, completionPercent: 0 });
+
+  await seedR02Menu(db, events.other, [['p03-only-unknown', null]]);
+  await rsvpData(await save(events.other, owner, {
+    rsvpStatus: 'GOING', guestCount: 1, expectedRevision: null,
+    foodOrders: [{ menuItemId: 'p03-only-unknown', quantity: 4 }],
+  }));
+  assert.deepEqual((await dashboard('', events.other)).food, {
+    items: [{ menuItemId: 'p03-only-unknown', name: 'p03-only-unknown', quantity: '4', knownAmount: null }],
+    totalQuantity: '4', knownSubtotal: null, unknownItemCount: 1,
+  });
+});
+
+test('P03 dashboard payment percentages preserve partial completion near either endpoint', async (t) => {
+  const { db, owner, read } = await rsvpFixture(t);
+  const event = events.public;
+  await db.batch([
+    db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 200)
+      INSERT INTO users (id, line_user_id, display_name, created_at, updated_at)
+      SELECT 'p03-percent-' || n, 'p03-line-' || n, 'Synthetic responder', 1, 1 FROM numbers`),
+    db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, guest_count, is_paid, created_at, updated_at)
+      SELECT id, ?, id, 'GOING', 1, id <> 'p03-percent-200', 1, 1 FROM users WHERE id LIKE 'p03-percent-%'`).bind(event.id),
+  ]);
+  const readDashboard = () => read(event, owner, '/dashboard').then(rsvpData);
+  assert.deepEqual((await readDashboard()).payments, { paidAccountCount: 199, unpaidAccountCount: 1, completionPercent: 99.5 });
+  await db.prepare('UPDATE event_responses SET is_paid = 1 - is_paid WHERE event_id = ?').bind(event.id).run();
+  assert.deepEqual((await readDashboard()).payments, { paidAccountCount: 1, unpaidAccountCount: 199, completionPercent: 0.5 });
+});
+
 test('P02 own AC-019 AC-020 AC-021 AC-028 AC-031 AC-039 reports only the eligible owner’s saved payment', async (t) => {
   const { db, owner, guest, outsider, grant, save, view, state, request } = await rsvpFixture(t);
   const event = events.public;

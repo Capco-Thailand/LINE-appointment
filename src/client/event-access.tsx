@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
+import { EventDashboardView } from './event-dashboard.tsx';
 import { EventRsvp, type SnapshotAcceptance } from './event-rsvp.tsx';
 import type { OwnResponseView } from '../shared/event-response.ts';
 import type { EventStatus } from '../shared/my-events.ts';
@@ -36,7 +37,7 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
         redirect: 'error',
         referrerPolicy: 'origin',
       })
-      : await fetch('/api/events/' + id + (route === 'dashboard' || route === 'menu' ? '/' + route : ''), {
+      : await fetch('/api/events/' + id + (route === 'menu' ? '/' + route : ''), {
         cache: 'no-store',
         redirect: 'error',
       });
@@ -219,6 +220,8 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
+        <Link className="home-action" to={canonicalEventPath(segment) + '/dashboard'}
+          state={{ homePath: state?.homePath }}>สรุปนัดหมาย</Link>
         {route === 'event' && result.status !== 'DRAFT' && (
           <EventRsvp eventId={segment} eventStatus={result.status} csrfToken={csrfToken}
             refreshSession={refreshSession} onUnavailable={reportUnavailable} acceptSnapshot={acceptResponseSnapshot} />
@@ -257,5 +260,8 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
 export function EventAccess(props: EventAccessProps) {
   const { segment } = useParams();
   if (!segment || !/^[A-Za-z0-9_-]{1,256}$/.test(segment)) return <UnavailableEvent />;
+  if (props.route === 'dashboard') return (
+    <EventDashboardView key={segment} eventId={segment} refreshSession={props.refreshSession} unavailable={<UnavailableEvent />} />
+  );
   return <EventRequest {...props} key={props.route + ':' + segment} segment={segment} />;
 }

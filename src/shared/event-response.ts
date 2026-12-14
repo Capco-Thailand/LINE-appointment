@@ -67,12 +67,12 @@ export function formatSatang(satang: bigint) {
   return `${satang / 100n}.${String(satang % 100n).padStart(2, '0')}`;
 }
 
-export function foodAmount(lines: { quantity: number; price: string | null }[]): FoodAmount {
+export function foodAmount(lines: { quantity: number | bigint; price: string | null }[]): FoodAmount {
   let knownSubtotal = 0n;
   let knownItems = 0;
   let unknownItemCount = 0;
   for (const { quantity, price } of lines) {
-    if (quantity === 0) continue;
+    if (!quantity) continue;
     if (price === null) {
       unknownItemCount++;
     } else {
