@@ -3,6 +3,9 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
+import { EventRsvp } from './event-rsvp.tsx';
+import type { OwnResponseView } from '../shared/event-response.ts';
+import type { EventStatus } from '../shared/my-events.ts';
 import { EventDraftForm } from './event-draft-form.tsx';
 import { EventMenuManager, isOrganizerMenu } from './event-menu-manager.tsx';
 import { EventManagement, isManagedEvent, lifecycleStatusLabels, type ManagedEvent } from './event-management.tsx';
@@ -13,7 +16,7 @@ type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu' | 'mana
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: string; revision: number; responseDeadline: string | null; snapshot: EventSnapshot; draft?: EventDraft; management?: ManagedEvent; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number }
+  | { kind: 'event'; title: string; description: string | null; status: EventStatus; revision: number; responseDeadline: string | null; snapshot: EventSnapshot; draft?: EventDraft; management?: ManagedEvent; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number }
   | { kind: 'menu'; menu: OrganizerMenu }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
@@ -48,7 +51,8 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
     }
     if (route === 'menu') return isOrganizerMenu(data) ? { kind: 'menu', menu: data } : { kind: 'unavailable' };
     if ((route === 'event' || route === 'edit' || route === 'manage') && typeof data?.title === 'string'
-      && typeof data.effectiveStatus === 'string' && Number.isSafeInteger(data.revision)) {
+      && typeof data.effectiveStatus === 'string' && Object.hasOwn(lifecycleStatusLabels, data.effectiveStatus)
+      && Number.isSafeInteger(data.revision)) {
       const draft = isEventDraft(data) ? data : undefined;
       const management = isManagedEvent(data) ? data : undefined;
       if ((route === 'edit' && !draft) || (route === 'manage' && !management)) return { kind: 'unavailable' };
@@ -111,6 +115,25 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     setResult(next);
     return true;
   }, []);
+
+  const acceptResponseSnapshot = useCallback(async (view: OwnResponseView, snapshot: EventSnapshot) => {
+    const current = latest.current;
+    if (current?.kind !== 'event' || view.revision < current.revision) return false;
+    if (view.revision === current.revision) {
+      if ((snapshot?.serverTime ?? 0) < (current.snapshot?.serverTime ?? 0)) return false;
+      if (view.effectiveStatus === current.status && view.responseDeadline === current.responseDeadline) return true;
+    }
+
+    const next = await requestEvent('event', segment, csrfToken);
+    if (next.kind === 'session') refreshSession();
+    if (next.kind === 'unavailable') acceptResult(next);
+    if (next.kind !== 'event' || next.revision < view.revision) return false;
+    acceptResult(next);
+    const canonical = latest.current;
+    return canonical?.kind === 'event' && canonical.revision === view.revision && canonical.status === view.effectiveStatus;
+  }, [acceptResult, csrfToken, refreshSession, segment]);
+
+  const reportUnavailable = useCallback(() => { acceptResult({ kind: 'unavailable' }); }, [acceptResult]);
 
   useEffect(() => {
     if (result?.kind !== 'event' || state?.copyRecovered !== true) return;
@@ -186,6 +209,10 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
         {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
         {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
+        {route === 'event' && result.status !== 'DRAFT' && (
+          <EventRsvp eventId={segment} eventStatus={result.status} csrfToken={csrfToken}
+            refreshSession={refreshSession} onUnavailable={reportUnavailable} acceptSnapshot={acceptResponseSnapshot} />
+        )}
         {result.management || result.draft || result.canManageMenu || result.canShare ? (
           <div className="draft-actions">
             {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/preview'}

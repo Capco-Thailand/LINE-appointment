@@ -13,6 +13,8 @@ import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-r
 import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
 
 import { effectiveStatus, effectivelyClosedEvent, openResponsePredicate, writeTime } from './event-lifecycle.ts';
+import { isRsvpStatus, type RsvpInput } from '../shared/event-response.ts';
+import { maxResponseVersion, ownResponseQueries, responseView, type ResponseSnapshot } from './event-response.ts';
 import { duplicateStatements } from './event-duplicate.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
@@ -391,6 +393,99 @@ function invalidMutationSession(c: Context<ApiEnv>) {
     : apiError(c, 401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
 }
 
+function ownResponseResponse(c: Context<ApiEnv>, row: ResponseSnapshot) {
+  c.header(eventSnapshotHeader, String(row.now));
+  return c.json({ data: responseView(row) });
+}
+
+async function readOwnResponse(c: Context<ApiEnv>) {
+  const actorId = c.get('session').user.id;
+  const db = drizzle(c.env.DB);
+  const { snapshot } = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
+  const row = await snapshot().get();
+  return row ? ownResponseResponse(c, row) : notFound(c);
+}
+
+const rsvpKeys = new Set(['rsvpStatus', 'guestCount', 'expectedRevision', 'confirmOrderRemoval']);
+
+function invalidHeadcount(c: Context<ApiEnv>, message: string) {
+  return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาตรวจสอบจำนวนคน', { guestCount: message });
+}
+
+async function saveOwnResponse(c: Context<ApiEnv>) {
+  const actorId = c.get('session').user.id;
+  const db = drizzle(c.env.DB);
+  const session = currentMutationSession(c, db);
+  const queries = ownResponseQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
+  const body = await readEventInput(c);
+  const row = await queries.snapshot(exists(session)).get();
+  if (!row) return await session.get() ? notFound(c) : invalidMutationSession(c);
+
+  if (!body || Object.keys(body).some((key) => !rsvpKeys.has(key))) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+  const { expectedRevision, confirmOrderRemoval, rsvpStatus } = body;
+  if ((expectedRevision !== null && !isRevision(expectedRevision))
+    || (confirmOrderRemoval !== undefined && typeof confirmOrderRemoval !== 'boolean')) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+  if (!isRsvpStatus(rsvpStatus)) {
+    return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาเลือกคำตอบ', { rsvpStatus: 'กรุณาเลือกคำตอบ' });
+  }
+  const guestCount = body.guestCount === undefined && rsvpStatus !== 'GOING' ? 0 : body.guestCount;
+  if (typeof guestCount !== 'number' || !Number.isSafeInteger(guestCount)
+    || (rsvpStatus === 'GOING' ? guestCount < 1 : guestCount !== 0)) {
+    return invalidHeadcount(c, rsvpStatus === 'GOING' ? 'กรุณาใส่จำนวนเต็มตั้งแต่ 1 คนขึ้นไป' : 'คำตอบนี้ต้องมีจำนวนคนเป็น 0');
+  }
+  const input: RsvpInput = { expectedRevision, rsvpStatus, guestCount, confirmOrderRemoval };
+
+  function explain(current: ResponseSnapshot) {
+    const { own, enablePaymentTracking, allowAdditionalGuests, maxGuestsPerResponse, revision, hasOrders } = current;
+    const view = responseView(current);
+    if (view.effectiveStatus !== 'PUBLISHED') return apiError(c, 409, 'RESPONSES_CLOSED', 'นัดหมายปิดรับคำตอบแล้ว');
+    const unchanged = own?.rsvpStatus === input.rsvpStatus && own.guestCount === input.guestCount;
+    if (!unchanged && view.expectedRevision !== expectedRevision) {
+      return apiError(c, 409, 'STALE_REVISION', 'คำตอบของคุณเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+    }
+    if (!unchanged && (revision >= Number.MAX_SAFE_INTEGER || (own && own.updatedAt >= maxResponseVersion))) {
+      return apiError(c, 409, 'STALE_REVISION', 'ไม่สามารถบันทึกการเปลี่ยนแปลงเพิ่มเติมได้');
+    }
+    const leaving = own?.rsvpStatus === 'GOING' && rsvpStatus !== 'GOING';
+    const reactivating = own && own.rsvpStatus !== 'GOING' && rsvpStatus === 'GOING' && (hasOrders || own.isPaid);
+    if (enablePaymentTracking && (leaving || reactivating)) {
+      return apiError(c, 409, 'PAYMENT_RESET_REQUIRED', 'คำตอบนี้มีผลต่อการชำระเงิน จึงยังเปลี่ยนไม่ได้');
+    }
+    if (rsvpStatus === 'GOING' && !allowAdditionalGuests && guestCount !== 1) {
+      return invalidHeadcount(c, 'นัดหมายนี้รับเฉพาะตัวคุณ กรุณาระบุ 1 คน');
+    }
+    if (rsvpStatus === 'GOING' && maxGuestsPerResponse !== null && input.guestCount > maxGuestsPerResponse) {
+      return invalidHeadcount(c, 'เลือกได้สูงสุด ' + maxGuestsPerResponse + ' คนต่อคำตอบ');
+    }
+    if (rsvpStatus === 'GOING' && input.guestCount > view.maxHeadcount) {
+      return apiError(c, 409, 'CAPACITY_EXCEEDED', 'จำนวนคนเกินที่นั่งที่เหลือ กรุณาตรวจสอบข้อมูลล่าสุด');
+    }
+    if (leaving && hasOrders && !confirmOrderRemoval) {
+      return apiError(c, 409, 'CONFIRMATION_REQUIRED', 'กรุณายืนยันการล้างรายการอาหารของคุณ');
+    }
+    if (unchanged) return ownResponseResponse(c, current);
+  }
+
+  const blocked = explain(row);
+  if (blocked) return blocked;
+  try {
+    const [saved] = await queries.write(input, exists(session));
+    if (!saved) throw new Error('RSVP batch returned no saved response');
+    return ownResponseResponse(c, saved);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
+    const current = await queries.snapshot(exists(session)).get();
+    if (!current) return await session.get() ? notFound(c) : invalidMutationSession(c);
+    const blockedAfterWrite = explain(current);
+    if (blockedAfterWrite) return blockedAfterWrite;
+    throw error;
+  }
+}
+
 type LifecycleAction = 'close' | 'reopen' | 'complete' | 'cancel';
 
 const lifecycleTransitions = {
@@ -717,6 +812,8 @@ export const eventRoutes = new Hono<ApiEnv>()
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
     return event ? canonicalEventResponse(c, event, actorId) : notFound(c);
   })
+  .get('/:id/my-response', requireSession, readOwnResponse)
+  .put('/:id/my-response', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
   .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);

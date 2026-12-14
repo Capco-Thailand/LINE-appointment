@@ -242,7 +242,7 @@ test('O04 recovery opens the canonical event if the saved copy has already been 
   await retry.click();
   await expect(page).toHaveURL('/events/' + copy);
   await expect(page.getByRole('heading', { name: 'นัดที่ทำสำเนาไว้แล้ว' })).toBeFocused();
-  await expect(page.getByRole('status')).toHaveText('เปิดสำเนานัดหมายแล้ว');
+  await expect(page.getByRole('status').filter({ hasText: /^เปิดสำเนานัดหมายแล้ว$/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'แชร์ลิงก์เชิญ' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'แก้ไขแบบร่าง' })).toHaveCount(0);
   const copies = await authDb.db.prepare('SELECT id FROM events WHERE source_event_id = ?').bind(sourceId).all();

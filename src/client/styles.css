@@ -412,3 +412,90 @@ body {
   opacity: .65;
   cursor: default;
 }
+
+.rsvp-stack {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: .65rem;
+}
+
+.rsvp-surface {
+  padding: clamp(.7rem, 3vw, 1rem);
+  border: 1px solid #b7c2b9;
+  border-radius: .65rem;
+}
+
+.rsvp-stack h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.rsvp-stack legend,
+.rsvp-stack h3 {
+  font-weight: 650;
+}
+
+.rsvp-options label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .55rem;
+  cursor: pointer;
+}
+
+.rsvp-options input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--primary);
+}
+
+.rsvp-count {
+  width: min(100%, 12rem);
+  min-height: 44px;
+  padding: .5rem .65rem;
+  border: 1px solid #b7c2b9;
+  border-radius: .5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rsvp-count[readonly] {
+  background: var(--background);
+}
+
+.rsvp-count[aria-invalid="true"] {
+  border-color: #942f2b;
+}
+
+.rsvp-muted {
+  color: #45584c;
+}
+
+.rsvp-error {
+  color: #942f2b;
+}
+
+#rsvp-message:empty {
+  display: none;
+}
+
+.rsvp-stack :focus-visible,
+.rsvp-stack [tabindex="-1"]:focus {
+  outline: 3px solid #245ab5;
+  outline-offset: 3px;
+}
+
+.access-panel .rsvp-secondary {
+  border: 1px solid #b7c2b9;
+  color: var(--primary);
+  background: #fff;
+}
+
+.access-panel .rsvp-secondary:hover {
+  background: var(--background);
+}
+
+.rsvp-stack button:disabled {
+  cursor: default;
+  opacity: .65;
+}

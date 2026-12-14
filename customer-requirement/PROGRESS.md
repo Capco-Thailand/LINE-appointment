@@ -73,3 +73,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Added owner controls for closing, reopening, completing and cancelling. D1 checks effective deadlines, ownership, revision and the current session at the write boundary. Q-05 limits edits after closure and reserves reopening for an explicit action.
 - Verified the production close route against a guarded synthetic RSVP and food-order transaction, along with terminal permissions and the Thai management UI. R01/R02 still own participant HTTP coverage, and P02/P04 own payment and history UX. [O05 verification](../docs/implementation-plan/o05-enforce-event-lifecycle.md#verification)
+
+### 2026-12-14 — R01 RSVP and capacity
+- Added the Thai RSVP form and private own-response API. A guarded D1 transaction applies the current session, event access, deadline, headcount limits and own-response version before saving.
+- Added confirmation for clearing the participant's own orders when they stop attending. P01 owns payment-affecting changes, and P03 owns the Dashboard presentation of totals.
+- Tested concurrent saves, last-seat contention, rollback, O05 closure and reopen, and the form against disposable D1 and Chromium. AC-045 still needs remote D1 race evidence. [R01 verification](../docs/implementation-plan/r01-submit-rsvp-with-capacity-guards.md#verification)
