@@ -18,6 +18,7 @@ export const sessions = sqliteTable('sessions', {
   tokenHash: text('token_hash').primaryKey().notNull(),
   userId: text('user_id').notNull().references(() => users.id),
   csrfTokenHash: text('csrf_token_hash').notNull(),
+  confirmationKey: text('confirmation_key').notNull().default(''),
   createdAt: integer('created_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
   revokedAt: integer('revoked_at'),

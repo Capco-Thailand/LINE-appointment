@@ -30,11 +30,11 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | PATCH /events/:id/restaurant | O | Partial restaurant fields + expectedRevision → restaurant fields and new revision |
 | GET /events/:id/menu | V | Active items for participants. Organizers also see inactive items, restaurant details, and revision |
 | POST /events/:id/menu | O | MenuInput + expectedRevision → 201 item and new revision |
-| PATCH /events/:id/menu/:menuId | O | Partial MenuInput + expectedRevision → item and new revision |
-| POST /events/:id/menu/:menuId/preview | O | proposed patch + expectedRevision → reset impact/count (non-mutating, proposed) |
+| PATCH /events/:id/menu/:menuId | O | Partial MenuInput + expectedRevision and confirmationToken when required → item and new revision |
+| POST /events/:id/menu/:menuId/preview | O | Proposed price patch + expectedRevision → aggregate impact and confirmationToken when required. Read-only. |
 | GET /events/:id/my-response | V/S | OwnResponseView with own saved RSVP or null and the event headcount summary |
-| PUT /events/:id/my-response | V/S | RsvpInput + expectedRevision → OwnResponseView |
-| POST /events/:id/my-response/preview | V/S | ResponseInput + expectedRevision → total/reset warning (non-mutating, proposed) |
+| PUT /events/:id/my-response | V/S | RsvpInput + expectedRevision and confirmationToken when required → OwnResponseView |
+| POST /events/:id/my-response/preview | V/S | Proposed RsvpInput + expectedRevision → revised amount, reset impact and confirmationToken when required. Read-only. |
 | PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → own payment state/current revision |
 | GET /events/:id/dashboard | V | overview, aggregates, participant rows, food and payments (if enabled) |
 | GET /events/:id/summary | V | query section=event/participants/food/payments; latest Thai copy text |
@@ -84,7 +84,9 @@ Menu reads order by `displayOrder` and then item ID. Omit `displayOrder` on crea
 
 Menu POST supports the same optional `Idempotency-Key` format as draft creation. The key is scoped to the organizer and event. A retry still includes `expectedRevision`, but the server compares the original normalized input without the revision. An identical retry returns the current item and event revision with 200. Reusing the key with different input returns `409 IDEMPOTENCY_CONFLICT`.
 
-O02 returns `409 PRICE_AFFECTS_PAYMENT` when a changed price in a published event applies to an item already ordered by a GOING participant. P01 owns the proposed preview and atomic payment reset.
+A price change in a published event requires confirmation when one or more GOING responses have ordered the item. An unconfirmed PATCH returns `409 PRICE_AFFECTS_PAYMENT`. POST the same proposed patch, including `price` and `expectedRevision`, to `/api/events/:id/menu/:menuId/preview`. The preview returns `previousPrice`, `price`, `affectedCount`, `affectedPaidCount` and an opaque `confirmationToken` or null. Counts are responses, with one response per account. The payload contains no participant identities or notes.
+
+Apply the reviewed patch with the returned `confirmationToken`. The guarded write changes the price, advances the event revision and increments the payment revision of every affected response. Affected PAID responses become UNPAID and receive payment update and reset timestamps. Draft changes, unchanged prices and published prices with no affected orders are eligible for a direct PATCH.
 
 ## Preview, publish and share
 
@@ -120,7 +122,7 @@ While effectively CLOSED, PATCH accepts title, description, event date and time,
 
 `PUT /api/events/:id/my-response` requires the session, exact Origin and CSRF token. Use the `expectedRevision` from the viewer's GET or last save. This version belongs to the viewer's response and is null until the first save. The write checks current access, open PUBLISHED status, guest limits and remaining seats in the same transaction. `guestCount` includes the respondent and must be a positive integer for GOING. For MAYBE or NOT_GOING, send zero or omit it. A substantive edit preserves `response.createdAt` and advances the own response and event revisions in the transaction.
 
-An equivalent retry returns `200` with the current persisted own-response view, including its current RSVP counts, even when the supplied own or event revision is stale. The RSVP status and headcount must match the persisted values. When supplied, the full positive food selection and its notes must also match. Omitting `foodOrders` keeps the existing selection. Normal request validation, current event access and response eligibility still apply. An equivalent retry performs no write and leaves both revisions unchanged.
+An equivalent retry without a `confirmationToken` returns `200` with the current persisted own-response view, including its current RSVP counts, even when the supplied own or event revision is stale. The RSVP status and headcount must match the persisted values. When supplied, the full positive food selection and its notes must also match. Omitting `foodOrders` keeps the existing selection. Normal request validation, current event access and response eligibility still apply. An equivalent retry performs no write and leaves both revisions unchanged. A supplied token is still checked against the reviewed proposal and current state. Reusing a stale token returns `409 STALE_CONFIRMATION` even when the saved values already match.
 
 When a viewer moves from GOING to MAYBE or NOT_GOING with existing food orders, review the saved response version and send `confirmOrderRemoval: true` to clear those orders in the same transaction. Without confirmation the API returns `409 CONFIRMATION_REQUIRED`. `409 STALE_REVISION`, `CAPACITY_EXCEEDED`, and `RESPONSES_CLOSED` let the caller refresh the latest state.
 
@@ -142,7 +144,15 @@ An RSVP and its food edits commit together. Clients displaying food prices, incl
 
 If a successful PUT returns an own-response view behind a newer canonical event snapshot, fetch the latest authorized own-response view and RSVP counts with GET. If that read fails, the PUT is still confirmed and the refresh can be retried independently.
 
-Until P01, changes that require a payment reset return `409 PAYMENT_RESET_REQUIRED`. A note-only edit preserves payment state. For a paid response, the guard blocks changes to the known sum or unknown selections. It also blocks a switch between all-unknown and partly priced orders when adding or removing a free item leaves the known sum numerically unchanged.
+Changes to an existing response's exact known subtotal, unknown item quantities, price completeness or GOING eligibility advance its payment revision. Affected PAID responses become UNPAID. Notes, headcount and changes that keep the same fully known total preserve the payment revision and status. An all-unknown order and an order with a known free item have different completeness even when the known sum is zero in both.
+
+With payment tracking enabled, a change to an existing obligation without confirmation returns `409 PAYMENT_RESET_REQUIRED`. POST the same proposal to `/api/events/:id/my-response/preview`. It returns `amount` (the proposed food amount or null), `obligationChanged`, `resetsPaid`, `removesOrders` and a `confirmationToken` or null. Send the same normalized proposal and token with the PUT. A confirmed departure that clears food also requires `confirmOrderRemoval: true`.
+
+The private own-response view includes `paymentResetAt` as a UTC timestamp when the viewer's current UNPAID state comes from a recorded PAID reset and tracking is enabled. Otherwise it is null. Changes to an already UNPAID response do not create a reset timestamp. The response and organizer preview routes use the usual exact Origin and CSRF checks.
+
+For both preview routes, confirmation binds to the requesting session's actor, the normalized proposal and the reviewed event and payment state. A changed proposal or stale payment snapshot returns `409 STALE_CONFIRMATION`. A changed event or own-response revision can return `409 STALE_REVISION`. Refresh the current data and request a new preview before confirming. All checks that affect the write are revalidated in the same D1 transaction.
+
+Preview requests accept up to 64 KiB of JSON. The two apply routes allow bounded space above that limit for the confirmation token and, on the own-response route, the order-removal flag. Apply requests without a confirmation token keep the 64 KiB limit.
 
 ## Proposed dashboard DTO
 

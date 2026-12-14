@@ -10,7 +10,7 @@ Initialized 2026-12-08 from PRD v1.1. The task log records verified implementati
 | P5 | In progress | D01 Cloudflare staging is live. LINE console setup and real-device verification are pending |
 
 ## Current open items
-See docs/DECISIONS.md for pending choices: access grant/session details, mutation guard POC, preview contracts, configuration edge cases, limits, privacy/retention, RPO/RTO and actual domains. No real credentials belong in these files.
+See docs/DECISIONS.md for pending choices: access grant/session details, mutation guard POC, configuration edge cases, limits, privacy/retention, RPO/RTO and actual domains. No real credentials belong in these files.
 
 ## Log template (append per task)
 ### YYYY-MM-DD — task ID / summary
@@ -86,6 +86,13 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 ### 2026-12-14 — R03 atomic response edits and refresh
 
-- Equivalent stale retries return the persisted own response and current RSVP counts without advancing either revision. Concurrent edits with different selections still conflict. [Own RSVP API](docs/API.md#own-rsvp)
+- Equivalent stale retries without a confirmation token return the persisted own response and current RSVP counts without advancing either revision. Concurrent edits with different selections still conflict. [Own RSVP API](docs/API.md#own-rsvp)
 - A confirmed save reconciles against a newer event with a fresh own-response read. If that read fails, the participant can retry the refresh separately. After a genuine conflict, refresh keeps the draft edits and applies the latest values to untouched fields.
 - The focused disposable D1 and Chromium checks cover duplicate and conflicting edits, identity and access, rollback, recovery, current counts and read-only history. [R03 verification](../docs/implementation-plan/r03-save-and-refresh-own-response.md#verification) · [Issue #33](https://github.com/Capco-Thailand/LINE-appointment/issues/33)
+
+### 2026-12-14 — P01 payment obligation reset
+
+- Participants review their revised obligation before confirming a payment-affecting RSVP or order edit. Organizers review aggregate impact before confirming a published price change that affects existing orders. The forms keep unsaved edits after cancellation and stale confirmations.
+- Exact integer satang, unknown item quantities, price completeness and GOING eligibility determine which payment revisions advance. D1 applies the edit and any PAID resets in one guarded write. Only the affected account can see its own reset notice.
+- Migration `0006_p01_session_confirmation.sql` backfills confirmation signing keys for existing sessions. Apply it before deploying the Worker. [API contract](docs/API.md#own-food-order) · [P01 verification](../docs/implementation-plan/p01-reset-payment-when-obligation-changes.md#verification) · [Issue #26](https://github.com/Capco-Thailand/LINE-appointment/issues/26)
+- Lint, strict typecheck, 81 Node tests, the production build and 61 Chromium scenarios passed before review follow-up. The race and rollback evidence uses disposable D1. The release-wide 100% payment reset accuracy target remains open pending remote D1 verification with the P02 payment route. [Quality log](../.wrangler/p01-verification/quality.log) · [Browser report archive](../.wrangler/p01-verification/playwright-report.zip)

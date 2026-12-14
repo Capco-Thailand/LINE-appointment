@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
-import { formatMenuPrice, parseMenuPrice, type MenuItem, type MenuSave, type OrganizerMenu, type RestaurantSave } from '../shared/event-menu.ts';
+import {
+  formatMenuPrice, parseMenuPrice, type MenuItem, type MenuSave, type OrganizerMenu, type PricePreview, type RestaurantSave,
+} from '../shared/event-menu.ts';
 
 type Target = { kind: 'restaurant' } | { kind: 'add' } | { kind: 'item'; id: string };
 type Changes = Record<string, string | number | boolean | null>;
 type FieldEdit = { value: string; baseline: string | number | null };
+type PriceReview = { target: Target; changes: Changes; impact: PricePreview };
 type Feedback = {
   target: Target;
   message: string;
@@ -69,20 +72,27 @@ type RecordFormProps = {
   readOnly: boolean;
   feedback: Feedback | null;
   reviewing: boolean;
-  save: (target: Target, changes: Changes) => Promise<boolean>;
+  priceReview: PriceReview | null;
+  cancelPriceReview: () => void;
+  save: (target: Target, changes: Changes, confirmationToken?: string) => Promise<boolean>;
   reload: () => void;
   refreshSession: () => void;
 };
 
-function RecordForm({ target, label, fields, item, busy, canSave, readOnly, feedback, reviewing, save, reload, refreshSession }: RecordFormProps) {
+function RecordForm({
+  target, label, fields, item, busy, canSave, readOnly, feedback, reviewing, priceReview, cancelPriceReview, save, reload, refreshSession,
+}: RecordFormProps) {
   const [edits, setEdits] = useState<Record<string, FieldEdit>>({});
   const [confirming, setConfirming] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const disableButton = useRef<HTMLButtonElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const priceTitle = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const issue = feedback && isSameTarget(feedback.target, target) ? feedback : null;
+  const review = priceReview && isSameTarget(priceReview.target, target) ? priceReview : null;
   const changed = fields.filter(({ key, value }) => {
     const edit = edits[key];
     if (!edit) return false;
@@ -100,9 +110,13 @@ function RecordForm({ target, label, fields, item, busy, canSave, readOnly, feed
     if (confirming) confirmButton.current?.focus();
   }, [confirming]);
 
+  useEffect(() => {
+    if (review) priceTitle.current?.focus();
+  }, [review]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSave || confirming) return;
+    if (!canSave || confirming || priceReview) return;
     const values = target.kind === 'add' ? fields.filter(({ key }) => key !== 'displayOrder' || edits[key]?.value) : changed;
     if (!values.length) return;
 
@@ -115,7 +129,7 @@ function RecordForm({ target, label, fields, item, busy, canSave, readOnly, feed
 
   return (
     <form ref={form} className="draft-form" noValidate onSubmit={(event) => void submit(event)}>
-      <fieldset className="draft-group" disabled={busy}>
+      <fieldset className="draft-group" disabled={busy || Boolean(priceReview && !review)}>
         {label && <legend>{label}</legend>}
         {item && (
           <div className="menu-item-meta">
@@ -136,7 +150,7 @@ function RecordForm({ target, label, fields, item, busy, canSave, readOnly, feed
             value: edit && (dirty || edit.baseline === baseline) ? edit.value : value ?? '',
             'aria-invalid': !!error || undefined,
             'aria-describedby': [help, error && fieldId + '-error', showLatest && fieldId + '-latest'].filter(Boolean).join(' ') || undefined,
-            readOnly,
+            readOnly: readOnly || Boolean(review),
             onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
               const entered = event.target.value;
               setEdits((current) => {
@@ -160,14 +174,33 @@ function RecordForm({ target, label, fields, item, busy, canSave, readOnly, feed
           );
         })}
         {!readOnly && <div className="draft-actions">
-          <button type="submit" disabled={!canSave || confirming || (target.kind !== 'add' && !changed.length)}>
+          <button ref={submitButton} type="submit" disabled={!canSave || confirming || Boolean(review) || (target.kind !== 'add' && !changed.length)}>
             {target.kind === 'restaurant' ? 'บันทึกข้อมูลร้าน' : target.kind === 'add' ? 'เพิ่มเมนู' : 'บันทึกเมนู'}
           </button>
-          {item?.isActive && !confirming && (
+          {item?.isActive && !confirming && !review && (
             <button ref={disableButton} className="draft-secondary" type="button" disabled={!canSave}
               onClick={() => setConfirming(true)}>ปิดใช้งานเมนู</button>
           )}
         </div>}
+        {review && !readOnly && (
+          <div className="access-notice rsvp-stack" role="group" aria-labelledby={id + '-price-review'}>
+            <h3 id={id + '-price-review'} ref={priceTitle} tabIndex={-1}>ทบทวนผลของการเปลี่ยนราคา</h3>
+            <p>จาก {review.impact.previousPrice === null ? 'ยังไม่ระบุราคา' : '฿' + review.impact.previousPrice} เป็น {
+              review.impact.price === null ? 'ยังไม่ระบุราคา' : '฿' + review.impact.price}</p>
+            <p>{review.impact.affectedPaidCount > 0
+              ? 'สถานะการชำระเงินของ ' + review.impact.affectedPaidCount + ' บัญชี จะเปลี่ยนเป็นยังไม่จ่าย'
+              : 'ไม่มีบัญชีที่แจ้งว่าจ่ายแล้วและได้รับผลจากราคานี้'}</p>
+            <div className="draft-actions">
+              <button type="button" disabled={!canSave} onClick={async () => {
+                if (await save(target, review.changes, review.impact.confirmationToken ?? undefined)) setEdits({});
+              }}>ยืนยันและบันทึกราคา</button>
+              <button className="draft-secondary" type="button" onClick={() => {
+                cancelPriceReview();
+                requestAnimationFrame(() => submitButton.current?.focus());
+              }}>ยกเลิก</button>
+            </div>
+          </div>
+        )}
         {!readOnly && item?.isActive && confirming && (
           <div className="draft-form-feedback">
             <p className="access-notice" id={id + '-disable'}>ผู้ร่วมงานจะเลือกเมนูนี้ไม่ได้ รายการที่สั่งไว้จะยังอยู่</p>
@@ -219,6 +252,7 @@ export function EventMenuManager({ initialMenu, eventPath, csrfToken, refreshSes
   const [menu, setMenu] = useState(initialMenu);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [priceReview, setPriceReview] = useState<PriceReview | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [currentCsrf, setCurrentCsrf] = useState(csrfToken);
   const createKeys = useRef(new Map<string, string>());
@@ -229,13 +263,14 @@ export function EventMenuManager({ initialMenu, eventPath, csrfToken, refreshSes
 
   useEffect(() => () => request.current?.abort(), []);
 
-  async function save(target: Target, changes: Changes) {
-    if (request.current || !canSave) return false;
+  async function save(target: Target, changes: Changes, confirmationToken?: string) {
+    if (request.current || !canSave || (priceReview && confirmationToken !== priceReview.impact.confirmationToken)) return false;
     const controller = new AbortController();
     const { signal } = controller;
     request.current = controller;
     setBusy(true);
     setFeedback(null);
+    setPriceReview(null);
 
     const restaurant = target.kind === 'restaurant';
     const add = target.kind === 'add';
@@ -260,13 +295,23 @@ export function EventMenuManager({ initialMenu, eventPath, csrfToken, refreshSes
         }
         headers['Idempotency-Key'] = key;
       }
-      const response = await fetch(endpoint + suffix, {
-        method: add ? 'POST' : 'PATCH',
-        body: JSON.stringify({ ...changes, expectedRevision: menu.revision }),
-        headers,
-        cache: 'no-store', redirect: 'error', referrerPolicy: 'origin', signal,
+      const mutation = { ...changes, expectedRevision: menu.revision };
+      const options = { headers, cache: 'no-store', redirect: 'error', referrerPolicy: 'origin', signal } as const;
+      let response = await fetch(endpoint + suffix, {
+        ...options, method: add ? 'POST' : 'PATCH', body: JSON.stringify({ ...mutation, confirmationToken }),
       });
-      const { data, error } = await response.json();
+      let { data, error } = await response.json();
+      if (error?.code === 'PRICE_AFFECTS_PAYMENT' && !confirmationToken) {
+        response = await fetch(endpoint + suffix + '/preview', { ...options, method: 'POST', body: JSON.stringify(mutation) });
+        ({ data, error } = await response.json());
+        if (signal.aborted) return false;
+        if (response.ok) {
+          const impact = data as PricePreview;
+          if (impact.confirmationToken) setPriceReview({ target, changes, impact });
+          else setFeedback({ target, kind: 'stale', message: 'นัดหมายมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลล่าสุด' });
+          return false;
+        }
+      }
       if (signal.aborted) return false;
       if (response.ok) {
         if (storageKey) {
@@ -294,10 +339,8 @@ export function EventMenuManager({ initialMenu, eventPath, csrfToken, refreshSes
         setFeedback({ target, kind: 'error', message: 'กรุณาตรวจสอบข้อมูลที่กรอก', fields: fieldMessages(error?.fields) });
       } else if (response.status === 401 || error?.code === 'INVALID_CSRF') {
         setFeedback({ target, kind: 'session', message: 'เซสชันการเข้าสู่ระบบเปลี่ยนไป กรุณารีเฟรชการเข้าสู่ระบบ' });
-      } else if (error?.code === 'STALE_REVISION' || error?.code === 'INVALID_TRANSITION') {
+      } else if (error?.code === 'STALE_REVISION' || error?.code === 'STALE_CONFIRMATION' || error?.code === 'INVALID_TRANSITION') {
         setFeedback({ target, kind: 'stale', message: 'นัดหมายมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลล่าสุด' });
-      } else if (error?.code === 'PRICE_AFFECTS_PAYMENT') {
-        setFeedback({ target, kind: 'error', message: 'เปลี่ยนราคาไม่ได้ เนื่องจากมีรายการสั่งซื้อที่ใช้ราคานี้' });
       } else {
         setFeedback({ target, kind: 'error', message: saveFailed });
       }
@@ -375,7 +418,8 @@ export function EventMenuManager({ initialMenu, eventPath, csrfToken, refreshSes
 
   const { restaurant, items } = menu;
   const controls = {
-    busy, canSave, readOnly: !menu.canEdit, reviewing, feedback, save, reload: () => void reload(), refreshSession: () => void recoverSession(),
+    busy, canSave, readOnly: !menu.canEdit, reviewing, feedback, priceReview, cancelPriceReview: () => setPriceReview(null),
+    save, reload: () => void reload(), refreshSession: () => void recoverSession(),
   };
   return (
     <section className="access-panel draft-panel" aria-labelledby="event-menu-title">

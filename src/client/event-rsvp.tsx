@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { rsvpLabels, type OwnResponseView, type RsvpInput } from '../shared/event-response.ts';
+import { rsvpLabels, type OwnResponseView, type ResponsePreview, type RsvpInput } from '../shared/event-response.ts';
 import type { EventStatus, RsvpStatus } from '../shared/my-events.ts';
-import { FoodFields, SavedFood, foodLines, foodQuantityId, quantityNumber, type FoodEdit } from './event-rsvp-food.tsx';
+import { Amount, FoodFields, SavedFood, foodLines, foodQuantityId, quantityNumber, type FoodEdit } from './event-rsvp-food.tsx';
 import { formatEventTime, readEventSnapshot, type EventSnapshot } from './event-time.ts';
 
 type Draft = { status: RsvpStatus | null; count: string };
@@ -13,7 +13,7 @@ type Feedback = {
   reload?: boolean;
   confirmedSave?: true;
 };
-type ResponseResult = { view: OwnResponseView; snapshot: EventSnapshot }
+type ResponseResult<View = OwnResponseView> = { view: View; snapshot: EventSnapshot }
   | { status: number; code?: string; message?: string; fields?: Record<string, string> };
 export type SnapshotAcceptance = 'accepted' | 'retry' | 'blocked';
 const savedMessage = 'บันทึกคำตอบแล้ว';
@@ -31,13 +31,15 @@ function fromSaved(view: OwnResponseView): Draft {
   return { status: view.response?.rsvpStatus ?? null, count: String(view.response?.guestCount || 1) };
 }
 
-async function requestResponse(url: string, csrfToken: string, input?: RsvpInput): Promise<ResponseResult> {
+async function requestResponse<View = OwnResponseView>(
+  url: string, csrfToken: string, input?: RsvpInput, method = 'PUT',
+): Promise<ResponseResult<View>> {
   try {
     const response = await fetch(url, {
       cache: 'no-store',
       redirect: 'error',
       ...(input && {
-        method: 'PUT',
+        method,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
         body: JSON.stringify(input),
       }),
@@ -57,7 +59,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const [draftEdits, setDraftEdits] = useState<Partial<Draft>>({});
   const [foodEdits, setFoodEdits] = useState(new Map<string, FoodEdit>());
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [confirm, setConfirm] = useState<RsvpInput | null>(null);
+  const [confirm, setConfirm] = useState<{ input: RsvpInput; payment?: ResponsePreview } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingFailed, setLoadingFailed] = useState(false);
   const [closedByServer, setClosedByServer] = useState(false);
@@ -147,7 +149,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     setConfirm(null);
     setFeedback(null);
     try {
-      const result = await requestResponse(url, csrfToken, input);
+      let result = await requestResponse(url, csrfToken, input);
       if ('view' in result) {
         setDraftEdits({});
         if (input.foodOrders || input.rsvpStatus !== 'GOING') setFoodEdits(new Map());
@@ -164,11 +166,24 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         await accept(result);
         return;
       }
+      if (result.code === 'PAYMENT_RESET_REQUIRED') {
+        const review = await requestResponse<ResponsePreview>(url + '/preview', csrfToken, input, 'POST');
+        if ('view' in review) {
+          if (review.view.confirmationToken) setConfirm({ input, payment: review.view });
+          else setFeedback({ message: 'ข้อมูลที่ตรวจสอบเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด', error: true, reload: true });
+          return;
+        }
+        if (review.status === 401 || review.status === 404) {
+          await accept(review);
+          return;
+        }
+        result = review;
+      }
       if (result.code === 'CONFIRMATION_REQUIRED') {
-        setConfirm(input);
+        setConfirm({ input });
         return;
       }
-      const reload = result.code === 'STALE_REVISION' || result.code === 'CAPACITY_EXCEEDED'
+      const reload = result.code === 'STALE_REVISION' || result.code === 'STALE_CONFIRMATION' || result.code === 'CAPACITY_EXCEEDED'
         || result.code === 'RESPONSES_CLOSED' || result.code === 'VALIDATION_FAILED' || result.code === 'INVALID_MENU';
       if (result.code === 'RESPONSES_CLOSED') {
         setClosedByServer(true);
@@ -301,6 +316,9 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         <h2 id="rsvp-saved" ref={historyTitle} tabIndex={terminal ? -1 : undefined}>คำตอบล่าสุดของคุณ</h2>
         <p>{response ? rsvpLabels[response.rsvpStatus] + (response.rsvpStatus === 'GOING' ? ' · ' + response.guestCount + ' คน' : '') : 'ยังไม่ได้ตอบรับ'}</p>
         {response?.rsvpStatus === 'GOING' && view.food && <SavedFood food={view.food} />}
+        {view.paymentResetAt && <p className="access-notice" role="status">
+          สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย เนื่องจากข้อมูลที่ใช้คำนวณยอดชำระเปลี่ยนไป
+        </p>}
         {response && <p className="rsvp-muted">ส่งครั้งแรก {formatEventTime(response.createdAt)} · แก้ไขล่าสุด {formatEventTime(response.updatedAt)}</p>}
       </section>
 
@@ -359,10 +377,24 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
         {confirm && open && (
           <div className="access-notice rsvp-stack" role="group" aria-labelledby="rsvp-confirmation">
-            <h3 id="rsvp-confirmation" tabIndex={-1} ref={confirmationTitle}>ยืนยันการล้างรายการอาหาร</h3>
-            <p>การเปลี่ยนคำตอบครั้งนี้จะล้างรายการอาหารที่คุณบันทึกไว้</p>
+            <h3 id="rsvp-confirmation" tabIndex={-1} ref={confirmationTitle}>
+              {confirm.payment ? 'ตรวจสอบผลต่อการชำระเงิน' : 'ยืนยันการล้างรายการอาหาร'}
+            </h3>
+            {confirm.payment && <>
+              {confirm.payment.amount && <Amount amount={confirm.payment.amount} />}
+              <p>{confirm.payment.resetsPaid
+                ? 'การเปลี่ยนครั้งนี้จะเปลี่ยนสถานะการชำระเงินเป็นยังไม่จ่าย'
+                : 'ข้อมูลที่ใช้คำนวณยอดชำระจะเปลี่ยน สถานะยังไม่จ่ายจะคงเดิม'}</p>
+            </>}
+            {(!confirm.payment || confirm.payment.removesOrders) &&
+              <p>การเปลี่ยนคำตอบครั้งนี้จะล้างรายการอาหารที่คุณบันทึกไว้</p>}
             <div className="draft-actions">
-              <button className="menu-danger" type="button" onClick={() => void save({ ...confirm, confirmOrderRemoval: true })}>ล้างรายการอาหารและบันทึก</button>
+              <button className={confirm.payment && !confirm.payment.removesOrders ? undefined : 'menu-danger'}
+                type="button" onClick={() => void save({
+                  ...confirm.input,
+                  confirmOrderRemoval: !confirm.payment || confirm.payment.removesOrders,
+                  confirmationToken: confirm.payment?.confirmationToken ?? undefined,
+                })}>{confirm.payment ? 'ยืนยันและบันทึกคำตอบ' : 'ล้างรายการอาหารและบันทึก'}</button>
               <button className="rsvp-secondary" type="button" onClick={() => {
                 setConfirm(null);
                 setFeedback({ message: 'คงคำตอบและรายการอาหารเดิมไว้' });

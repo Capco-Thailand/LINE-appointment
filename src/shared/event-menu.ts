@@ -37,3 +37,10 @@ export function parseMenuPrice(value: unknown) {
 export function formatMenuPrice(priceSatang: number | null) {
   return priceSatang === null ? null : `${Math.trunc(priceSatang / 100)}.${String(priceSatang % 100).padStart(2, '0')}`;
 }
+export type PricePreview = {
+  previousPrice: string | null;
+  price: string | null;
+  affectedPaidCount: number;
+  affectedCount: number;
+  confirmationToken: string | null;
+};

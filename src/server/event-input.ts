@@ -1,13 +1,37 @@
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { createMiddleware } from 'hono/factory';
 import { apiError, type ApiEnv } from './api.ts';
+import { isConfirmationToken } from './payment-confirmation.ts';
 
 export const invalidRequest = 'คำขอไม่ถูกต้อง';
 
-export const limitEventBody = bodyLimit({
-  maxSize: 64 * 1024,
-  onError: (c) => apiError(c, 413, 'INVALID_REQUEST', invalidRequest),
-});
+const eventBodyLimit = 64 * 1024;
+const bodyTooLarge = (c: Context) => apiError(c, 413, 'INVALID_REQUEST', invalidRequest);
+export const limitEventBody = bodyLimit({ maxSize: eventBodyLimit, onError: bodyTooLarge });
+
+export function limitConfirmedEventBody(allowOrderRemoval = false) {
+  // Subtract one brace to account for the comma when appending each field to the preview JSON.
+  const tokenBytes = JSON.stringify({ confirmationToken: '0'.repeat(64) }).length - 1;
+  const removalBytes = (confirmed: boolean) => JSON.stringify({ confirmOrderRemoval: confirmed }).length - 1;
+  const limit = bodyLimit({
+    maxSize: eventBodyLimit + tokenBytes + (allowOrderRemoval ? removalBytes(false) : 0),
+    onError: bodyTooLarge,
+  });
+  return createMiddleware<ApiEnv>((c, next) => limit(c, async () => {
+    const { byteLength } = await c.req.arrayBuffer();
+    if (byteLength > eventBodyLimit) {
+      const body = await readEventInput(c);
+      const orderRemoval = body?.confirmOrderRemoval;
+      const overhead = tokenBytes + (allowOrderRemoval && typeof orderRemoval === 'boolean' ? removalBytes(orderRemoval) : 0);
+      if (!isConfirmationToken(body?.confirmationToken) || byteLength > eventBodyLimit + overhead) {
+        c.res = bodyTooLarge(c);
+        return;
+      }
+    }
+    await next();
+  }));
+}
 
 export async function readEventInput(c: Context<ApiEnv>) {
   if (c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return;

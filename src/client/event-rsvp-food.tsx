@@ -39,7 +39,7 @@ function baht(amount: string) {
   return '฿' + amount;
 }
 
-function Amount({ amount, live }: { amount: FoodAmount | null; live?: boolean }) {
+export function Amount({ amount, live }: { amount: FoodAmount | null; live?: boolean }) {
   let label: string | undefined;
   if (amount?.totalAmount != null) label = 'ยอดรวม ' + baht(amount.totalAmount);
   else if (amount?.knownSubtotal != null) label = 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' ยังไม่ใช่ยอดทั้งหมด';

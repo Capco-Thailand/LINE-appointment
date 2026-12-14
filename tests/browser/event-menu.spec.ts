@@ -127,7 +127,7 @@ test('O02 participant cannot open the manager from canonical details or a LINE r
   await info.attach('Participant has no organizer access', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-test('O02 recovers stale restaurant inputs and blocks a published price change before disabling an ordered item', async ({ page, line, authDb }, info) => {
+test('P01 price AC-027 and AC-041 previews and refreshes before applying a published price', async ({ page, line, authDb }, info) => {
   await line.mode('in-client');
   await page.goto('/');
   await page.getByRole('button', { name: signIn, exact: true }).click();
@@ -178,22 +178,58 @@ test('O02 recovers stale restaurant inputs and blocks a published price change b
 
   const item = page.getByRole('group', { name: 'ข้าวผัด' });
   const price = item.getByLabel('ราคา (บาท)', { exact: true });
+  const savePrice = item.getByRole('button', { name: 'บันทึกเมนู' });
+  const confirmation = item.getByRole('group', { name: 'ทบทวนผลของการเปลี่ยนราคา' });
+  const confirm = confirmation.getByRole('button', { name: 'ยืนยันและบันทึกราคา' });
   await price.fill('90');
-  await item.getByRole('button', { name: 'บันทึกเมนู' }).click();
-  await expect(item.getByRole('alert')).toHaveText(/เปลี่ยนราคาไม่ได้/);
+  await savePrice.click();
+  await expect(confirmation.getByRole('heading')).toBeFocused();
+  await expect(confirmation).toContainText('1 บัญชี');
+  await expect(confirmation).toContainText('฿90.00');
+  await confirmation.getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(price).toHaveValue('90');
   await expect(item.getByText('฿80.00')).toBeVisible();
-  await info.attach('Published price conflict preserves the pending input', { body: await item.screenshot(), contentType: 'image/png' });
 
+  await savePrice.click();
+  await expect(confirm).toBeVisible();
+  await db.prepare('UPDATE event_responses SET payment_revision = 5 WHERE id = ?').bind(responseId).run();
+  await confirm.click();
+  await expect(item.getByRole('alert')).toBeFocused();
+  await item.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click();
+  await expect(price).toHaveValue('90');
+  await savePrice.click();
+  await expect(confirm).toBeVisible();
+  const reference = await page.context().newPage();
+  try {
+    await reference.goto(new URL('../../design/page/organizer.html#price-impact', import.meta.url).href);
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await reference.setViewportSize({ width, height: 900 });
+      for (const target of [page, reference]) expect(await target.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect((await confirm.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await info.attach(`P01 price application at ${width} px`, { body: await confirmation.screenshot(), contentType: 'image/png' });
+      await info.attach(`P01 price reference at ${width} px`, {
+        body: await reference.locator('#price-impact').screenshot(), contentType: 'image/png',
+      });
+    }
+  } finally {
+    await reference.close();
+  }
+  await confirm.click();
+  await expect(item.getByText('฿90.00', { exact: true })).toBeVisible();
   await item.getByRole('button', { name: 'ปิดใช้งานเมนู' }).click();
   await item.getByRole('button', { name: 'ยืนยันปิดใช้งาน' }).click();
   await expect(item.getByText('ปิดใช้งานแล้ว', { exact: true })).toBeVisible();
-  await expect(item.getByText('฿80.00')).toBeVisible();
+  await expect(item.getByText('฿90.00')).toBeVisible();
   const payment = await db.prepare('SELECT is_paid, payment_revision FROM event_responses WHERE id = ?').bind(responseId).first();
-  expect(payment).toEqual({ is_paid: 1, payment_revision: 4 });
+  expect(payment).toEqual({ is_paid: 0, payment_revision: 6 });
   expect(await db.prepare('SELECT quantity FROM food_orders WHERE response_id = ? AND menu_item_id = ?')
     .bind(responseId, itemId).first('quantity')).toBe(2);
-  await info.attach('Ordered item disabled with its original price', { body: await item.screenshot(), contentType: 'image/png' });
+  await info.attach('Ordered item disabled at the confirmed price', { body: await item.screenshot(), contentType: 'image/png' });
+  await page.goto(path);
+  await expect(page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' }).getByRole('status'))
+    .toContainText('สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย');
+  await info.attach('P01 returning response owner sees the price reset notice', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
 test('O02 deadline recovery keeps a populated Add menu form read-only', async ({ page, line, authDb }, info) => {

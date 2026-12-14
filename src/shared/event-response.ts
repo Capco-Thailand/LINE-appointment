@@ -16,6 +16,7 @@ export type RsvpInput = {
   expectedRevision: number | null;
   expectedEventRevision?: number;
   confirmOrderRemoval?: boolean;
+  confirmationToken?: string;
   foodOrders?: FoodOrderInput[];
 };
 
@@ -39,6 +40,14 @@ export type FoodAmount = {
   hasUnknownPrice: boolean;
   unknownItemCount: number;
   totalAmount: string | null;
+};
+
+export type ResponsePreview = {
+  amount: FoodAmount | null;
+  obligationChanged: boolean;
+  resetsPaid: boolean;
+  removesOrders: boolean;
+  confirmationToken: string | null;
 };
 
 export function formatSatang(satang: bigint) {
@@ -85,6 +94,7 @@ export type OwnResponseView = {
   maxGuestsPerResponse: number | null;
   maxHeadcount: number;
   food: { menu: ResponseMenuItem[]; foodOrders: FoodOrder[]; amount: FoodAmount | null } | null;
+  paymentResetAt: string | null;
   summary: {
     goingCount: number | null;
     goingAccountCount: number;
