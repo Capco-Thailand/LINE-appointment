@@ -56,18 +56,18 @@ export const eventDateTimeBounds = {
   end: Date.parse('9999-12-31T17:00:00Z'),
 };
 const utcDateFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-function utcDate(value: unknown) {
+export function utcDate(value: unknown) {
   if (typeof value !== 'string' || !utcDateFormat.test(value) || value.startsWith('0000')) return;
   const stamp = Date.parse(value);
   if (Number.isFinite(stamp) && stamp >= eventDateTimeBounds.start && stamp < eventDateTimeBounds.end
     && new Date(stamp).toISOString().slice(0, 19) === value.slice(0, 19)) return stamp;
 }
 
-function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, 'title' | 'eventDatetime'>) {
+export function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, 'title' | 'eventDatetime'>, requireDetails = true) {
   const input: DraftInput = {};
   const fields: Record<string, string> = {};
 
-  if ('title' in body || !current?.title.trim()) {
+  if ('title' in body || (requireDetails && !current?.title.trim())) {
     if (typeof body.title === 'string' && body.title.trim()) input.title = body.title.trim();
     else fields.title = 'กรุณากรอกชื่อนัด';
   }
@@ -83,7 +83,7 @@ function validateDraft(body: Record<string, unknown>, current?: Pick<DraftRow, '
   }
 
   for (const key of ['eventDateTime', 'responseDeadline'] as const) {
-    if (!(key in body) && (key === 'responseDeadline' || current?.eventDatetime != null)) continue;
+    if (!(key in body) && (!requireDetails || key === 'responseDeadline' || current?.eventDatetime != null)) continue;
     if (key === 'responseDeadline' && body[key] === null) {
       input.responseDeadline = null;
       continue;

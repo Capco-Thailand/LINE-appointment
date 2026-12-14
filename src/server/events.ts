@@ -4,14 +4,15 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { apiError, notFound, type ApiEnv } from './api.ts';
 import { requireAuthenticatedMutation, requireSession } from './auth/session.ts';
-import { isEventView, type EventCardPage, type EventStatus, type EventView } from '../shared/my-events.ts';
+import { eventSnapshotHeader, isEventView, type EventCardPage, type EventStatus, type EventView } from '../shared/my-events.ts';
 import { eventAccess, eventResponses, events, menuItems, mutationGuards, sessions } from './db/schema.ts';
 import { canonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
-import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, updateEventDraft } from './event-drafts.ts';
+import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, updateEventDraft, utcDate, validateDraft } from './event-drafts.ts';
 import { idempotencyKeyFormat, invalidRequest, isRevision, keyedEventId, limitEventBody, readEventInput, sha256 } from './event-input.ts';
 import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-restaurant.ts';
 import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
 
+import { effectiveStatus, effectivelyClosedEvent, openResponsePredicate, writeTime } from './event-lifecycle.ts';
 import { duplicateStatements } from './event-duplicate.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
@@ -33,11 +34,6 @@ function canReadEvent(db: DrizzleD1Database, actorId: string) {
   );
 }
 
-function effectiveStatus(status: EventStatus, responseDeadline: number | null, now: number): EventStatus {
-  return status === 'PUBLISHED' && responseDeadline !== null && responseDeadline <= now
-    ? 'CLOSED' : status;
-}
-
 function canManageRestaurantMenu(status: EventStatus) {
   return status === 'DRAFT' || status === 'PUBLISHED';
 }
@@ -47,9 +43,7 @@ function writableEvent(eventId: string, actorId: string, revision: number) {
     eq(events.id, eventId),
     eq(events.organizerId, actorId),
     eq(events.revision, revision),
-    or(eq(events.status, 'DRAFT'), and(eq(events.status, 'PUBLISHED'), or(
-      isNull(events.responseDeadline), gt(events.responseDeadline, sql`round(unixepoch('subsec') * 1000)`),
-    ))),
+    or(eq(events.status, 'DRAFT'), openResponsePredicate()),
   );
 }
 
@@ -350,27 +344,35 @@ function existingInvitationPath(event: Pick<AccessibleEvent, 'status' | 'publish
   if (isInvitationPath(path)) return path;
 }
 
-function canonicalEventView(event: AccessibleEvent, actorId: string) {
+function canonicalEventView(event: AccessibleEvent, actorId: string, snapshotAt = Date.now()) {
   const { organizerId, status, publishedAt, shareToken, ...details } = event;
   if (status === 'DRAFT') return draftEventView(details);
   const { id, title, description, revision, eventDatetime, responseDeadline,
     restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } = details;
   const organizer = organizerId === actorId;
-  const effective = effectiveStatus(status, responseDeadline, Date.now());
+  const effective = effectiveStatus(status, responseDeadline, snapshotAt);
   return {
     id, title, description, revision, status,
     eventDateTime: eventDateTimeIso(eventDatetime),
+    responseDeadline: eventDateTimeIso(responseDeadline),
     effectiveStatus: effective,
     viewerRole: organizer ? 'organizer' : 'participant',
     allowedActions: organizer
       ? [...(canManageRestaurantMenu(effective) ? ['manageRestaurantMenu'] : []), 'duplicate']
       : [],
     canShare: existingInvitationPath({ status, publishedAt, shareToken }) !== undefined,
-    ...(organizer ? { restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } : {}),
+    ...(organizer ? {
+      locationName: details.locationName, locationUrl: details.locationUrl,
+      restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact,
+    } : {}),
   };
 }
 
-const writeTime = sql`round(unixepoch('subsec') * 1000)`;
+function canonicalEventResponse(c: Context<ApiEnv>, event: AccessibleEvent, actorId: string) {
+  const snapshotAt = Date.now();
+  c.header(eventSnapshotHeader, String(snapshotAt));
+  return c.json({ data: canonicalEventView(event, actorId, snapshotAt) });
+}
 
 function currentMutationSession(c: Context<ApiEnv>, db: DrizzleD1Database) {
   const { user: { id: actorId }, tokenHash, csrfTokenHash } = c.get('session');
@@ -387,6 +389,125 @@ function invalidMutationSession(c: Context<ApiEnv>) {
   return c.get('session').expiresAt <= Date.now()
     ? apiError(c, 401, 'SESSION_EXPIRED', 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ')
     : apiError(c, 401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
+}
+
+type LifecycleAction = 'close' | 'reopen' | 'complete' | 'cancel';
+
+const lifecycleTransitions = {
+  close: { from: ['PUBLISHED'], to: 'CLOSED' },
+  reopen: { from: ['CLOSED'], to: 'PUBLISHED' },
+  complete: { from: ['CLOSED'], to: 'COMPLETED' },
+  cancel: { from: ['DRAFT', 'PUBLISHED', 'CLOSED'], to: 'CANCELLED' },
+} as const satisfies Record<LifecycleAction, { from: readonly EventStatus[]; to: EventStatus }>;
+
+function invalidLifecycleTransition(c: Context<ApiEnv>) {
+  return apiError(c, 409, 'INVALID_TRANSITION', 'สถานะนัดหมายเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
+}
+
+function invalidReopenDeadline(c: Context<ApiEnv>) {
+  return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาตรวจสอบกำหนดปิดรับคำตอบ', {
+    deadline: 'กรุณาระบุกำหนดปิดรับในอนาคต หรือล้างกำหนดเดิม',
+  });
+}
+
+function lifecycleWriteTarget(eventId: string, actorId: string, expectedRevision: number) {
+  return and(eq(events.id, eventId), eq(events.organizerId, actorId),
+    eq(events.revision, expectedRevision), lt(events.revision, Number.MAX_SAFE_INTEGER));
+}
+
+function editDenied(c: Context<ApiEnv>) {
+  return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
+}
+
+function transitionEvent(action: LifecycleAction) {
+  return async (c: Context<ApiEnv>) => {
+    const actorId = c.get('session').user.id;
+    const id = c.req.param('id') ?? '';
+    const event = await readAccessibleEvent(c.env.DB, id, actorId);
+    if (!event) return notFound(c);
+    if (event.organizerId !== actorId) return editDenied(c);
+
+    const body = await readEventInput(c);
+    if (!body || !isRevision(body.expectedRevision)) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+    const { expectedRevision, ...changes } = body;
+    const keys = Object.keys(changes);
+    if (action === 'reopen' ? keys.length !== 1 || keys[0] !== 'deadline' : keys.length !== 0) {
+      return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+    }
+    const deadline = changes.deadline === null ? null : utcDate(changes.deadline);
+    if (action === 'reopen' && deadline === undefined) return invalidReopenDeadline(c);
+
+    const db = drizzle(c.env.DB);
+    const currentSession = currentMutationSession(c, db);
+    const rule = lifecycleTransitions[action];
+    const [saved] = await db.update(events).set({
+      status: rule.to,
+      responseDeadline: action === 'reopen' ? deadline : undefined,
+      completedAt: action === 'complete' ? writeTime : undefined,
+      cancelledAt: action === 'cancel' ? writeTime : undefined,
+      updatedAt: writeTime,
+      revision: sql`${events.revision} + 1`,
+    }).where(and(
+      lifecycleWriteTarget(id, actorId, expectedRevision),
+      exists(currentSession),
+      action === 'close' ? openResponsePredicate()
+        : action === 'cancel' ? inArray(events.status, rule.from) : effectivelyClosedEvent(),
+      typeof deadline === 'number' ? sql`${deadline} > ${writeTime}` : undefined,
+    )).returning(accessibleEventColumns);
+    if (saved) return canonicalEventResponse(c, saved, actorId);
+
+    if (!(await currentSession.get())) return invalidMutationSession(c);
+    const current = await readAccessibleEvent(c.env.DB, id, actorId);
+    if (!current) return notFound(c);
+    if (current.organizerId !== actorId) return editDenied(c);
+    if (current.revision !== expectedRevision || current.revision >= Number.MAX_SAFE_INTEGER) return staleOrganizerEdit(c);
+    const now = Date.now();
+    const from: readonly EventStatus[] = rule.from;
+    if (!from.includes(effectiveStatus(current.status, current.responseDeadline, now))) return invalidLifecycleTransition(c);
+    if (typeof deadline === 'number' && deadline <= now) return invalidReopenDeadline(c);
+    return invalidLifecycleTransition(c);
+  };
+}
+
+const closedEditFields = new Set([
+  'title', 'description', 'eventDateTime', 'locationName', 'locationUrl', 'restaurantContact', 'responseDeadline',
+]);
+
+async function updateClosedEvent(c: Context<ApiEnv>, event: AccessibleEvent, actorId: string) {
+  if (effectiveStatus(event.status, event.responseDeadline, Date.now()) !== 'CLOSED') return invalidLifecycleTransition(c);
+  const body = await readEventInput(c);
+  if (!body) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  const { expectedRevision, restaurantContact, ...changes } = body;
+  const keys = Object.keys(body).filter((key) => key !== 'expectedRevision');
+  if (!isRevision(expectedRevision) || !keys.length || keys.some((key) => !closedEditFields.has(key))) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+  const { input, fields } = validateDraft(changes, undefined, false);
+  const restaurant = validateRestaurant('restaurantContact' in body ? { restaurantContact } : {});
+  if (Object.keys(fields).length || Object.keys(restaurant.fields).length) {
+    return apiError(c, 422, 'VALIDATION_FAILED', 'กรุณาตรวจสอบข้อมูลนัดหมาย', { ...fields, ...restaurant.fields });
+  }
+
+  const db = drizzle(c.env.DB);
+  const currentSession = currentMutationSession(c, db);
+  const [saved] = await db.update(events).set({
+    ...input,
+    ...restaurant.input,
+    status: 'CLOSED',
+    updatedAt: writeTime,
+    revision: sql`${events.revision} + 1`,
+  }).where(and(
+    lifecycleWriteTarget(event.id, actorId, expectedRevision),
+    exists(currentSession),
+    effectivelyClosedEvent(),
+  )).returning(accessibleEventColumns);
+  if (saved) return canonicalEventResponse(c, saved, actorId);
+  if (!(await currentSession.get())) return invalidMutationSession(c);
+  const current = await readAccessibleEvent(c.env.DB, event.id, actorId);
+  if (!current) return notFound(c);
+  if (current.organizerId !== actorId) return editDenied(c);
+  return current.revision !== expectedRevision || current.revision >= Number.MAX_SAFE_INTEGER
+    ? staleOrganizerEdit(c) : invalidLifecycleTransition(c);
 }
 
 async function duplicateEvent(c: Context<ApiEnv>) {
@@ -594,19 +715,22 @@ export const eventRoutes = new Hono<ApiEnv>()
   .get('/:id', requireSession, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
-    return event ? c.json({ data: canonicalEventView(event, actorId) }) : notFound(c);
+    return event ? canonicalEventResponse(c, event, actorId) : notFound(c);
   })
   .patch('/:id', requireAuthenticatedMutation, limitEventBody, async (c) => {
     const actorId = c.get('session').user.id;
     const event = await readAccessibleEvent(c.env.DB, c.req.param('id'), actorId);
     if (!event) return notFound(c);
-    if (event.organizerId !== actorId) return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
-    if (event.status !== 'DRAFT') return apiError(c, 409, 'INVALID_TRANSITION', 'นัดหมายนี้แก้ไขแบบร่างไม่ได้');
-    return updateEventDraft(c, event);
+    if (event.organizerId !== actorId) return editDenied(c);
+    return event.status === 'DRAFT' ? updateEventDraft(c, event) : updateClosedEvent(c, event, actorId);
   })
   .patch('/:id/restaurant', requireAuthenticatedMutation, limitEventBody, updateRestaurant)
   .get('/:id/preview', requireSession, previewEvent)
   .post('/:id/publish', requireAuthenticatedMutation, limitEventBody, publishEvent)
+  .post('/:id/close', requireAuthenticatedMutation, limitEventBody, transitionEvent('close'))
+  .post('/:id/reopen', requireAuthenticatedMutation, limitEventBody, transitionEvent('reopen'))
+  .post('/:id/complete', requireAuthenticatedMutation, limitEventBody, transitionEvent('complete'))
+  .post('/:id/cancel', requireAuthenticatedMutation, limitEventBody, transitionEvent('cancel'))
   .post('/:id/duplicate', requireAuthenticatedMutation, limitEventBody, duplicateEvent)
   .get('/:id/share', requireSession, shareEvent)
   .get('/:id/menu', requireSession, listEventMenu)

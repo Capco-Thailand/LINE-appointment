@@ -3,37 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { isEventDraft, type EventDraft, type EventDraftFields } from '../shared/event-drafts.ts';
 import { isHomePath } from '../shared/return-to.ts';
 
-const bangkokFormatter = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Bangkok',
-  calendar: 'iso8601',
-  numberingSystem: 'latn',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
-function bangkokDateTime(value: string | number) {
-  const parts = Object.fromEntries(bangkokFormatter.formatToParts(new Date(value))
-    .map(({ type, value }) => [type, value]));
-  return `${parts.year?.padStart(4, '0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
-}
-
-function utcDateTime(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-  const wallTime = value + ':00';
-  const wallStamp = Date.parse(wallTime + 'Z');
-  if (!Number.isFinite(wallStamp)) return null;
-
-  // Read Bangkok's offset on the selected date, including historical offset changes.
-  const guess = wallStamp - 7 * 60 * 60 * 1000;
-  const offset = Date.parse(bangkokDateTime(guess) + 'Z') - guess;
-  const stamp = wallStamp - offset;
-  return Number.isFinite(stamp) && bangkokDateTime(stamp) === wallTime ? new Date(stamp).toISOString() : null;
-}
+import { bangkokDateTime, utcDateTime } from './event-time.ts';
 
 function formValues(draft?: EventDraft) {
   const local = draft?.eventDateTime ? bangkokDateTime(draft.eventDateTime) : '';

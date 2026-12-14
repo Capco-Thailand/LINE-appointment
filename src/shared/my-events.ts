@@ -1,3 +1,5 @@
+export const eventSnapshotHeader = 'X-Event-Snapshot-Time';
+
 export const eventViews = ['created', 'joined', 'past'] as const;
 
 export type EventView = (typeof eventViews)[number];

@@ -68,3 +68,8 @@ See docs/DECISIONS.md for pending choices: access grant/session details, mutatio
 
 - Added owner-only event duplication across all lifecycle states. The atomic copy preserves allowed event details, settings and menu values, and starts with a new identity and empty schedule, invitation and participant history.
 - Verified protected source access, rollback on partial failures, idempotent recovery, independent edits, and distinct publication links through disposable D1 and controlled LINE Chromium scenarios. [O04 verification](../docs/implementation-plan/o04-duplicate-owned-events.md#verification)
+
+### 2026-12-14 — O05 event lifecycle and deadlines
+
+- Added owner controls for closing, reopening, completing and cancelling. D1 checks effective deadlines, ownership, revision and the current session at the write boundary. Q-05 limits edits after closure and reserves reopening for an explicit action.
+- Verified the production close route against a guarded synthetic RSVP and food-order transaction, along with terminal permissions and the Thai management UI. R01/R02 still own participant HTTP coverage, and P02/P04 own payment and history UX. [O05 verification](../docs/implementation-plan/o05-enforce-event-lifecycle.md#verification)

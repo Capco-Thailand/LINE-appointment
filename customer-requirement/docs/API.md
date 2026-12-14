@@ -18,7 +18,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | GET /events/share/:token | A | resolve an eligible invitation to `eventId` and `canonicalPath` without changing grants |
 | POST /events/share/:token/access | A | apply the session and CSRF checks, record any eligible grant, and return `eventId` and `canonicalPath` |
 | GET /events/:id | V | EventView, effectiveStatus, viewerRole, revision, allowedActions |
-| PATCH /events/:id | O | Partial draft input + expectedRevision → DRAFT EventView |
+| PATCH /events/:id | O | Partial draft or approved CLOSED fields + expectedRevision → EventView |
 | GET /events/:id/preview | O | Read-only draft snapshot, active menu and publication field errors |
 | POST /events/:id/publish | O | expectedRevision → EventView and invitation path |
 | GET /events/:id/share | V | Invitation path and share message fields for a previously published event |
@@ -101,6 +101,14 @@ An owner can copy an event in any lifecycle state using its current `expectedRev
 Copying the event and its menu is one D1 operation. A stale revision returns `409 STALE_REVISION`. An optional `Idempotency-Key` uses the same format as draft creation and is scoped to the organizer and source event. Retrying with that key and the same expected revision returns 200 and the existing copy's current event view and canonical path. Reusing the key with another revision returns `409 IDEMPOTENCY_CONFLICT`.
 
 The organizer must set a new date and time before the copy can be published. Publication uses the usual checks and issues a distinct invitation.
+
+## Event lifecycle
+
+The owner sends `expectedRevision` to close, reopen, complete, or cancel an event. Reopen also requires `deadline`, which is either null or a UTC timestamp strictly after the database write clock. At the response deadline, a stored PUBLISHED event reads as effectively CLOSED.
+
+Close applies to an open published event. Reopen and complete apply to an effectively CLOSED event. Cancel applies to DRAFT, PUBLISHED, or CLOSED. Each transition checks the session, owner, revision, and allowed state in its D1 update. Terminal events keep their existing history and invitation permissions.
+
+While effectively CLOSED, PATCH accepts title, description, event date and time, location name and URL, restaurant contact, and response deadline. Saving those fields persists CLOSED even when the deadline is changed or cleared. Invalid transitions return 409 and an invalid reopen deadline returns 422. Participant RSVP and food endpoints remain in R01 and R02.
 
 ## Other DTO examples
 ```json

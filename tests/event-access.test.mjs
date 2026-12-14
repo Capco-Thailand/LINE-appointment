@@ -214,7 +214,10 @@ test('A03 published cancellation keeps old grants and accepts forwarded links wh
     });
     assert.equal(edit.status, actor === owner ? 409 : 403);
     assert.equal((await edit.json()).error.code, actor === owner ? 'INVALID_TRANSITION' : 'FORBIDDEN');
-    await assertPrivateNotFound(await request(path + '/reopen', { method: 'POST', headers: actor }));
+    const reopen = await organizerWrite(request, events.public, '/reopen', actor,
+      { expectedRevision: data.revision, deadline: null }, 'POST');
+    assert.equal(reopen.status, actor === owner ? 409 : 403);
+    assert.equal((await reopen.json()).error.code, actor === owner ? 'INVALID_TRANSITION' : 'FORBIDDEN');
   }
   assert.deepEqual(await snapshot(), before);
   assert.deepEqual(await grants(), [
@@ -1673,4 +1676,319 @@ test('O04 AC-035 and O04 AC-043 edits are independent and only a newly dated dra
   assert.equal(currentMenu.restaurant.restaurantContact, 'Updated contact');
   assert.deepEqual(await readMenu(source), sourceMenu);
   assert.deepEqual(await readEventRow(db, source), before);
+});
+
+test('O05 lifecycle AC-033 AC-037 AC-038 enforces owner transitions and preserves authorized history', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const [owner, guest, outsider] = await Promise.all(['owner', 'guest', 'outsider'].map(login));
+  const event = events.public;
+  const transition = (action, headers, body, target = event, database = db) =>
+    organizerWrite(request, target, '/' + action, headers, body, 'POST', database);
+  async function seedHistory(target) {
+    const invite = await request('/api/events/share/' + target.token + '/access', { method: 'POST', headers: guest });
+    assert.equal(invite.status, 200);
+    const menuId = target.id + '-menu';
+    const responseId = target.id + '-response';
+    await db.batch([
+      db.prepare("INSERT INTO menu_items (id, event_id, name, price_satang, display_order, created_at, updated_at) VALUES (?, ?, 'ข้าว', 8000, 0, 1, 1)")
+        .bind(menuId, target.id),
+      db.prepare("INSERT INTO event_responses (id, event_id, user_id, rsvp_status, guest_count, is_paid, payment_updated_at, payment_revision, created_at, updated_at) VALUES (?, ?, ?, 'GOING', 2, 1, 10, 3, 1, 10)")
+        .bind(responseId, target.id, users.guest),
+      db.prepare("INSERT INTO food_orders (id, response_id, menu_item_id, quantity, notes, created_at, updated_at) VALUES (?, ?, ?, 2, 'ประวัติอาหาร', 1, 1)")
+        .bind(target.id + '-order', responseId, menuId),
+    ]);
+    return () => db.batch([
+      db.prepare('SELECT * FROM event_responses WHERE event_id = ?').bind(target.id),
+      db.prepare('SELECT * FROM food_orders WHERE response_id = ?').bind(responseId),
+      db.prepare('SELECT * FROM event_access WHERE event_id = ?').bind(target.id),
+    ]).then((results) => results.map(({ results: rows }) => rows));
+  }
+  const history = await seedHistory(event);
+  const cancellationHistory = await seedHistory(events.other);
+  const existingCancellationHistory = await cancellationHistory();
+  const before = await readEventRow(db, event);
+  const existingHistory = await history();
+  const input = { expectedRevision: 0 };
+  for (const [headers, status] of [[{ Origin: origin }, 401], [guest, 403], [outsider, 404],
+    [{ ...owner, Origin: origin + '.invalid' }, 403], [{ ...owner, 'X-CSRF-Token': 'invalid' }, 403]]) {
+    assert.equal((await transition('close', headers, input)).status, status);
+  }
+  for (const [action, payload, status, code] of [
+    ['close', { ...input, status: 'CLOSED' }, 400, 'INVALID_REQUEST'],
+    ['close', { expectedRevision: 1 }, 409, 'STALE_REVISION'],
+    ['reopen', input, 400, 'INVALID_REQUEST'],
+    ['reopen', { ...input, deadline: null }, 409, 'INVALID_TRANSITION'],
+    ['complete', input, 409, 'INVALID_TRANSITION'],
+  ]) {
+    const result = await transition(action, owner, payload);
+    assert.equal(result.status, status);
+    assert.equal((await result.json()).error.code, code);
+  }
+  assert.deepEqual(await readEventRow(db, event), before);
+  assert.deepEqual(await history(), existingHistory);
+
+  for (const [action, payload, effectiveStatus, revision] of [
+    ['close', input, 'CLOSED', 1],
+    ['reopen', { expectedRevision: 1, deadline: new Date(Date.now() + 60_000).toISOString() }, 'PUBLISHED', 2],
+    ['close', { expectedRevision: 2 }, 'CLOSED', 3],
+    ['complete', { expectedRevision: 3 }, 'COMPLETED', 4],
+  ]) {
+    const result = await transition(action, owner, payload);
+    assert.equal(result.status, 200);
+    assert.deepEqual(pickLifecycle((await result.json()).data), { effectiveStatus, revision });
+    const reader = await read(event, guest);
+    if (action === 'reopen') {
+      const reopenedAt = result.headers.get('X-Event-Snapshot-Time');
+      const readAt = reader.headers.get('X-Event-Snapshot-Time');
+      assert.match(reopenedAt, /^\d{13}$/);
+      assert.match(readAt, /^\d{13}$/);
+      assert.ok(Number(reopenedAt) <= Number(readAt));
+      assert.ok(Number(readAt) < Date.parse(payload.deadline));
+    }
+    const participant = (await reader.json()).data;
+    assert.equal(participant.effectiveStatus, effectiveStatus);
+    assert.deepEqual(participant.allowedActions, []);
+  }
+  const completed = await readEventRow(db, event);
+  assert.ok(completed.completed_at >= before.created_at);
+  assert.equal(completed.completed_at, completed.updated_at);
+  assert.equal(completed.cancelled_at, null);
+  const duplicate = await duplicateRequest(request, event, owner, { expectedRevision: 4 });
+  assert.equal(duplicate.status, 201);
+  assert.equal((await duplicate.json()).data.status, 'DRAFT');
+  for (const action of ['close', 'reopen', 'complete', 'cancel']) {
+    const payload = { expectedRevision: 4, ...(action === 'reopen' ? { deadline: null } : {}) };
+    assert.equal((await transition(action, owner, payload)).status, 409);
+  }
+  const terminalEdits = [
+    ['', { title: 'เขียนไม่ได้' }, 'PATCH'], ['/restaurant', { restaurantContact: 'เขียนไม่ได้' }, 'PATCH'],
+    ['/menu', { name: 'เพิ่มไม่ได้' }, 'POST'], ['/menu/' + event.id + '-menu', { price: '90.00' }, 'PATCH'],
+  ];
+  for (const [suffix, body, method] of terminalEdits) {
+    assert.equal((await organizerWrite(request, event, suffix, owner, { ...body, expectedRevision: 4 }, method)).status, 409);
+  }
+  assert.deepEqual(await readEventRow(db, event), completed);
+  assert.deepEqual(await history(), existingHistory);
+  assert.equal((await read(event, guest, '/menu')).status, 200);
+
+  for (const starting of ['DRAFT', 'PUBLISHED', 'CLOSED']) {
+    const target = starting === 'DRAFT' ? events.draft : events.other;
+    await db.prepare('UPDATE events SET status = ?, revision = 0, cancelled_at = NULL WHERE id = ?')
+      .bind(starting, target.id).run();
+    const result = await transition('cancel', owner, input, target);
+    assert.equal(result.status, 200);
+    assert.deepEqual(pickLifecycle((await result.json()).data), { effectiveStatus: 'CANCELLED', revision: 1 });
+    const cancelled = await readEventRow(db, target);
+    assert.ok(cancelled.cancelled_at >= before.created_at);
+    assert.equal(cancelled.cancelled_at, cancelled.updated_at);
+    assert.equal(cancelled.completed_at, null);
+    assert.equal((await transition('cancel', owner, { expectedRevision: 1 }, target)).status, 409);
+    for (const [suffix, body, method] of terminalEdits) {
+      assert.equal((await organizerWrite(request, target, suffix, owner, { ...body, expectedRevision: 1 }, method)).status, 409);
+    }
+    assert.deepEqual(await readEventRow(db, target), cancelled);
+    if (target === events.other) {
+      assert.deepEqual(await cancellationHistory(), existingCancellationHistory);
+      const view = await read(target, guest);
+      assert.equal(view.status, 200);
+      assert.equal((await view.json()).data.effectiveStatus, 'CANCELLED');
+      assert.equal((await read(target, guest, '/menu')).status, 200);
+    }
+  }
+});
+
+function pickLifecycle({ effectiveStatus, revision }) {
+  return { effectiveStatus, revision };
+}
+
+test('O05 CLOSED AC-030 AC-033 persists limited edits without reopening and requires a current session', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const owner = await login('owner');
+  const event = events.public;
+  await db.prepare('UPDATE events SET response_deadline = ?, event_datetime = ? WHERE id = ?')
+    .bind(Date.now() - 1000, Date.parse(publicationDate), event.id).run();
+  assert.equal((await (await read(event, owner)).json()).data.effectiveStatus, 'CLOSED');
+  const patch = (body, database) => organizerWrite(request, event, '', owner, body, 'PATCH', database);
+  const before = await readEventRow(db, event);
+  for (const [changes, status, code] of [
+    [{ enableFoodOrdering: false }, 400, 'INVALID_REQUEST'],
+    [{ maxParticipants: 2 }, 400, 'INVALID_REQUEST'],
+    [{ restaurantName: 'ร้านใหม่' }, 400, 'INVALID_REQUEST'],
+    [{ paymentInstructions: 'วิธีใหม่' }, 400, 'INVALID_REQUEST'],
+    [{ locationUrl: 'javascript:void(0)' }, 422, 'VALIDATION_FAILED'],
+  ]) {
+    const result = await patch({ ...changes, expectedRevision: 0 });
+    assert.equal(result.status, status);
+    assert.equal((await result.json()).error.code, code);
+  }
+  assert.deepEqual(await readEventRow(db, event), before);
+  const responseDeadline = new Date(Date.now() + 600_000).toISOString();
+  const details = { title: 'ชื่อใหม่', description: 'รายละเอียดใหม่', eventDateTime: publicationDate,
+    locationName: 'สถานที่ใหม่', locationUrl: 'https://example.invalid/location', restaurantContact: 'ข้อมูลติดต่อใหม่', responseDeadline };
+  const saved = await patch({ expectedRevision: 0, ...details });
+  assert.equal(saved.status, 200);
+  const { data } = await saved.json();
+  assert.deepEqual(pickLifecycle(data), { effectiveStatus: 'CLOSED', revision: 1 });
+  for (const [field, value] of Object.entries(details)) assert.equal(data[field], value);
+  const persisted = await readEventRow(db, event);
+  assert.equal(persisted.status, 'CLOSED');
+  assert.equal(persisted.response_deadline, Date.parse(responseDeadline));
+  assert.equal(persisted.published_at, before.published_at);
+  assert.equal(persisted.share_token, before.share_token);
+  assert.equal((await patch({ expectedRevision: 0, title: 'เก่าแล้ว' })).status, 409);
+  assert.equal((await patch({ expectedRevision: 1, responseDeadline: null })).status, 200);
+  assert.equal((await readEventRow(db, event)).status, 'CLOSED');
+
+  await db.prepare('UPDATE events SET response_deadline = ? WHERE id = ?').bind(Date.now() - 1000, events.other.id).run();
+  const clearExpired = await organizerWrite(request, events.other, '', owner, { expectedRevision: 0, responseDeadline: null });
+  assert.equal(clearExpired.status, 200);
+  const cleared = await readEventRow(db, events.other);
+  assert.equal(cleared.status, 'CLOSED');
+  assert.equal(cleared.response_deadline, null);
+
+  const after = await readEventRow(db, event);
+  const revokeAtWrite = interceptEventUpdate(db, async () => {
+    const logout = await request('/api/auth/logout', { method: 'POST', headers: owner });
+    assert.equal(logout.status, 204);
+  });
+  const rejected = await patch({ expectedRevision: 2, title: 'ไม่ได้บันทึก' }, revokeAtWrite);
+  assert.equal(rejected.status, 401);
+  assert.deepEqual(await readEventRow(db, event), after);
+});
+
+function interceptEventUpdate(db, beforeWrite) {
+  return {
+    prepare(query) {
+      const statement = db.prepare(query);
+      if (!query.startsWith('update "events" set ')) return statement;
+      return {
+        bind(...values) {
+          return {
+            async raw(...options) {
+              await beforeWrite();
+              return statement.bind(...values).raw(...options);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test('O05 deadline AC-030 AC-032 AC-033 shares the D1 deadline boundary and checks reopen at the write clock', async (t) => {
+  const { db, login, read, request } = await accessFixture(t);
+  const { openResponsePredicate } = await import('../src/server/event-lifecycle.ts');
+  const { sql, and, eq } = await import('drizzle-orm');
+  const { drizzle } = await import('drizzle-orm/d1');
+  const { events: eventTable } = await import('../src/server/db/schema.ts');
+  const clock = Date.now();
+  const event = events.public;
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(login));
+  assert.equal((await request('/api/events/share/' + event.token + '/access', { method: 'POST', headers: guest })).status, 200);
+  for (const [offset, open] of [[1, true], [0, false], [-1, false]]) {
+    await db.prepare('UPDATE events SET response_deadline = ? WHERE id = ?').bind(clock + offset, event.id).run();
+    const eligible = await drizzle(db).select({ id: eventTable.id }).from(eventTable)
+      .where(and(eq(eventTable.id, event.id), openResponsePredicate(sql`${clock}`))).get();
+    assert.equal(Boolean(eligible), open, 'deadline offset ' + offset);
+  }
+  for (const headers of [owner, guest]) {
+    const result = await read(event, headers);
+    assert.equal((await result.json()).data.effectiveStatus, 'CLOSED');
+  }
+  const before = await readEventRow(db, event);
+  const close = await organizerWrite(request, event, '/close', owner, { expectedRevision: 0 }, 'POST');
+  assert.equal(close.status, 409);
+  assert.equal((await close.json()).error.code, 'INVALID_TRANSITION');
+  const reopen = (deadline, database) => organizerWrite(request, event, '/reopen', owner, { expectedRevision: 0, deadline }, 'POST', database);
+  for (const deadline of ['tomorrow', new Date(clock - 1).toISOString(), new Date(clock).toISOString()]) {
+    const rejected = await reopen(deadline);
+    assert.equal(rejected.status, 422);
+    assert.ok((await rejected.json()).error.fields.deadline);
+  }
+  assert.deepEqual(await readEventRow(db, event), before);
+  const outgoing = new Date(Date.now() + 500).toISOString();
+  const atWriteDeadline = interceptEventUpdate(db, async () => {
+    const remaining = Date.parse(outgoing) - Date.now();
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+  });
+  assert.equal((await reopen(outgoing, atWriteDeadline)).status, 422);
+  assert.deepEqual(await readEventRow(db, event), before);
+  const reopened = await reopen(null);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual(pickLifecycle((await reopened.json()).data), { effectiveStatus: 'PUBLISHED', revision: 1 });
+  assert.equal((await readEventRow(db, event)).response_deadline, null);
+  for (const headers of [owner, guest]) {
+    assert.equal((await (await read(event, headers)).json()).data.effectiveStatus, 'PUBLISHED');
+  }
+  const revoked = interceptEventUpdate(db, async () => {
+    assert.equal((await request('/api/auth/logout', { method: 'POST', headers: owner })).status, 204);
+  });
+  const validBeforeRevoke = await readEventRow(db, event);
+  const rejected = await organizerWrite(request, event, '/cancel', owner, { expectedRevision: 1 }, 'POST', revoked);
+  assert.equal(rejected.status, 401);
+  assert.deepEqual(await readEventRow(db, event), validBeforeRevoke);
+});
+
+test('O05 race AC-030 serializes the production close route and a guarded response with its food order', { timeout: 8000 }, async (t) => {
+  const { db, login, request } = await accessFixture(t);
+  const { openResponsePredicate } = await import('../src/server/event-lifecycle.ts');
+  const { and, eq, exists } = await import('drizzle-orm');
+  const { drizzle } = await import('drizzle-orm/d1');
+  const { eventAccess, eventResponses, events: eventTable, foodOrders, mutationGuards } = await import('../src/server/db/schema.ts');
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(login));
+  const database = drizzle(db);
+  for (const [event, closeWins] of [[events.public, true], [events.other, false]]) {
+    assert.equal((await request('/api/events/share/' + event.token + '/access', { method: 'POST', headers: guest })).status, 200);
+    const menuId = event.id + '-menu';
+    const responseId = event.id + '-response';
+    await db.prepare('INSERT INTO menu_items (id, event_id, name, display_order, created_at, updated_at) VALUES (?, ?, ?, 0, 1, 1)')
+      .bind(menuId, event.id, 'ข้าว').run();
+    const access = database.select({ id: eventAccess.eventId }).from(eventAccess).where(and(
+      eq(eventAccess.eventId, event.id), eq(eventAccess.userId, users.guest),
+    ));
+    const eligibility = database.select({ id: eventTable.id }).from(eventTable)
+      .where(and(eq(eventTable.id, event.id), openResponsePredicate(), exists(access)));
+    const operationId = event.id + '-response-guard';
+    // R01/R02 will supply the participant HTTP actions. This is a disposable D1 response transaction.
+    const respond = () => database.batch([
+      database.insert(mutationGuards).values({ operationId, ok: exists(eligibility) }),
+      database.insert(eventResponses).values({ id: responseId, eventId: event.id, userId: users.guest,
+        rsvpStatus: 'GOING', guestCount: 2, createdAt: 1, updatedAt: 1 }),
+      database.insert(foodOrders).values({ id: event.id + '-order', responseId, menuItemId: menuId,
+        quantity: 2, createdAt: 1, updatedAt: 1 }),
+      database.delete(mutationGuards).where(eq(mutationGuards.operationId, operationId)),
+    ]);
+    let signalCloseReady;
+    let allowClose;
+    const closeReady = new Promise((resolve) => { signalCloseReady = resolve; });
+    const closeGate = new Promise((resolve) => { allowClose = resolve; });
+    const closeDb = interceptEventUpdate(db, () => {
+      signalCloseReady();
+      return closeGate;
+    });
+    const closing = organizerWrite(request, event, '/close', owner, { expectedRevision: 0 }, 'POST', closeDb);
+    try {
+      await Promise.race([closeReady, closing.then(() => assert.fail('Close never reached its conditional write'))]);
+      if (closeWins) {
+        let allowResponse;
+        const responseGate = new Promise((resolve) => { allowResponse = resolve; });
+        const responding = responseGate.then(respond);
+        allowClose();
+        await closing;
+        allowResponse();
+        await assert.rejects(responding, /CHECK constraint failed: mutation_guards_ok/);
+      } else {
+        await respond();
+      }
+    } finally {
+      allowClose();
+      assert.equal((await closing).status, 200);
+    }
+    const saved = await readEventRow(db, event);
+    assert.equal(saved.status, 'CLOSED');
+    assert.equal(saved.revision, 1);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM event_responses WHERE id = ?').bind(responseId).first()).count, Number(!closeWins));
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM food_orders WHERE response_id = ?').bind(responseId).first()).count, Number(!closeWins));
+    assert.deepEqual(await database.select({ operationId: mutationGuards.operationId }).from(mutationGuards), []);
+  }
 });
