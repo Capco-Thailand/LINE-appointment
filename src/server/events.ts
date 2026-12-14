@@ -8,10 +8,11 @@ import { isEventView, type EventCardPage, type EventStatus, type EventView } fro
 import { eventAccess, eventResponses, events, menuItems, mutationGuards, sessions } from './db/schema.ts';
 import { canonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
 import { createEventDraft, draftColumns, draftEventView, eventDateTimeIso, updateEventDraft } from './event-drafts.ts';
-import { idempotencyKeyFormat, invalidRequest, isRevision, limitEventBody, readEventInput, sha256 } from './event-input.ts';
+import { idempotencyKeyFormat, invalidRequest, isRevision, keyedEventId, limitEventBody, readEventInput, sha256 } from './event-input.ts';
 import { restaurantColumns, restaurantKeys, validateRestaurant } from './event-restaurant.ts';
 import { editableMenuItem, menuColumns, menuKeys, menuView, scopedMenuItem, validateMenu } from './event-menu.ts';
 
+import { duplicateStatements } from './event-duplicate.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
 const shareTokenFormat = /^[A-Za-z0-9_-]{1,256}$/;
@@ -361,10 +362,95 @@ function canonicalEventView(event: AccessibleEvent, actorId: string) {
     eventDateTime: eventDateTimeIso(eventDatetime),
     effectiveStatus: effective,
     viewerRole: organizer ? 'organizer' : 'participant',
-    allowedActions: organizer && canManageRestaurantMenu(effective) ? ['manageRestaurantMenu'] : [],
+    allowedActions: organizer
+      ? [...(canManageRestaurantMenu(effective) ? ['manageRestaurantMenu'] : []), 'duplicate']
+      : [],
     canShare: existingInvitationPath({ status, publishedAt, shareToken }) !== undefined,
     ...(organizer ? { restaurantName, restaurantAddress, restaurantMapUrl, restaurantContact } : {}),
   };
+}
+
+const writeTime = sql`round(unixepoch('subsec') * 1000)`;
+
+function currentMutationSession(c: Context<ApiEnv>, db: DrizzleD1Database) {
+  const { user: { id: actorId }, tokenHash, csrfTokenHash } = c.get('session');
+  return db.select({ tokenHash: sessions.tokenHash }).from(sessions).where(and(
+    eq(sessions.tokenHash, tokenHash),
+    eq(sessions.userId, actorId),
+    eq(sessions.csrfTokenHash, csrfTokenHash),
+    isNull(sessions.revokedAt),
+    gt(sessions.expiresAt, writeTime),
+  ));
+}
+
+function invalidMutationSession(c: Context<ApiEnv>) {
+  return c.get('session').expiresAt <= Date.now()
+    ? apiError(c, 401, 'SESSION_EXPIRED', 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ')
+    : apiError(c, 401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
+}
+
+async function duplicateEvent(c: Context<ApiEnv>) {
+  const sourceId = c.req.param('id') ?? '';
+  const actorId = c.get('session').user.id;
+  const source = await readAccessibleEvent(c.env.DB, sourceId, actorId);
+  if (!source) return notFound(c);
+  const forbidden = () => apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์ทำสำเนานัดหมายนี้');
+  if (source.organizerId !== actorId) return forbidden();
+
+  const key = c.req.header('Idempotency-Key');
+  const body = await readEventInput(c);
+  if (!body || !isRevision(body.expectedRevision) || Object.keys(body).length !== 1
+    || (key !== undefined && !idempotencyKeyFormat.test(key))) {
+    return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
+  }
+
+  const { expectedRevision } = body;
+  const [id, requestHash] = key ? await Promise.all([
+    keyedEventId(['gathering:event-draft:duplicate:v1', actorId, sourceId, key]),
+    sha256(JSON.stringify({ expectedRevision })),
+  ]) : [crypto.randomUUID(), null];
+
+  const db = drizzle(c.env.DB);
+  const currentSession = currentMutationSession(c, db);
+  const destination = and(eq(events.id, id), eq(events.organizerId, actorId), eq(events.sourceEventId, sourceId));
+  const ownedSource = db.select({ id: events.id }).from(events)
+    .where(and(eq(events.id, sourceId), eq(events.organizerId, actorId)));
+  const priorCopy = db.select({ ...accessibleEventColumns, requestHash: events.createRequestHash })
+    .from(events).where(and(destination, exists(ownedSource), exists(currentSession)));
+  async function replay() {
+    if (!key) return;
+    const prior = await priorCopy.get();
+    if (!prior) return;
+    const { requestHash: storedHash, ...event } = prior;
+    if (storedHash !== requestHash) {
+      return apiError(c, 409, 'IDEMPOTENCY_CONFLICT', 'คำขอทำสำเนานี้ถูกใช้กับข้อมูลอื่นแล้ว');
+    }
+    return c.json({ data: { ...canonicalEventView(event, actorId), canonicalPath: canonicalEventPath(event.id) } });
+  }
+
+  const existing = await replay();
+  if (existing) return existing;
+  if (source.revision !== expectedRevision) {
+    if (!(await currentSession.get())) return invalidMutationSession(c);
+    return staleOrganizerEdit(c);
+  }
+
+  try {
+    const [, [copy]] = await db.batch(duplicateStatements(db, { id, sourceId, actorId, expectedRevision, requestHash },
+      exists(currentSession)));
+    if (!copy) throw new Error('Duplicate batch returned no draft');
+    return c.json({ data: draftEventView(copy) }, 201);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
+    if (!(await currentSession.get())) return invalidMutationSession(c);
+    const current = await readAccessibleEvent(c.env.DB, sourceId, actorId);
+    if (!current) return notFound(c);
+    if (current.organizerId !== actorId) return forbidden();
+    const existing = await replay();
+    if (existing) return existing;
+    if (current.revision !== expectedRevision) return staleOrganizerEdit(c);
+    throw error;
+  }
 }
 
 async function publishEvent(c: Context<ApiEnv>) {
@@ -374,16 +460,9 @@ async function publishEvent(c: Context<ApiEnv>) {
   }
   const { expectedRevision } = body;
   const id = c.req.param('id') ?? '';
-  const { user: { id: actorId }, tokenHash, csrfTokenHash, expiresAt } = c.get('session');
+  const actorId = c.get('session').user.id;
   const db = drizzle(c.env.DB);
-  const writeTime = sql`round(unixepoch('subsec') * 1000)`;
-  const currentSession = db.select({ tokenHash: sessions.tokenHash }).from(sessions).where(and(
-    eq(sessions.tokenHash, tokenHash),
-    eq(sessions.userId, actorId),
-    eq(sessions.csrfTokenHash, csrfTokenHash),
-    isNull(sessions.revokedAt),
-    gt(sessions.expiresAt, writeTime),
-  ));
+  const currentSession = currentMutationSession(c, db);
   for (let attempt = 0; attempt < 3; attempt++) {
     const random = crypto.getRandomValues(new Uint8Array(24));
     const shareToken = btoa(String.fromCharCode(...random)).replaceAll('+', '-').replaceAll('/', '_');
@@ -407,11 +486,7 @@ async function publishEvent(c: Context<ApiEnv>) {
       invitationPath: '/e/' + shareToken,
     } });
 
-    if (!(await currentSession.get())) {
-      return expiresAt <= Date.now()
-        ? apiError(c, 401, 'SESSION_EXPIRED', 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้งเพื่อใช้งานต่อ')
-        : apiError(c, 401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
-    }
+    if (!(await currentSession.get())) return invalidMutationSession(c);
     const rows = await draftSnapshot(db, id, actorId);
     const draft = rows[0];
     if (!draft) {
@@ -532,6 +607,7 @@ export const eventRoutes = new Hono<ApiEnv>()
   .patch('/:id/restaurant', requireAuthenticatedMutation, limitEventBody, updateRestaurant)
   .get('/:id/preview', requireSession, previewEvent)
   .post('/:id/publish', requireAuthenticatedMutation, limitEventBody, publishEvent)
+  .post('/:id/duplicate', requireAuthenticatedMutation, limitEventBody, duplicateEvent)
   .get('/:id/share', requireSession, shareEvent)
   .get('/:id/menu', requireSession, listEventMenu)
   .post('/:id/menu', requireAuthenticatedMutation, limitEventBody, changeEventMenu)
