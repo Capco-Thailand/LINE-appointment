@@ -38,7 +38,7 @@ export function createLineIdentityVerifier(channelId: string): LineIdentityVerif
   };
 }
 
-function publicPictureUrl(picture: unknown): string | undefined {
+export function publicPictureUrl(picture: unknown): string | undefined {
   if (typeof picture !== 'string') return;
   const url = URL.parse(picture);
   if (url?.protocol === 'https:' && !url.username && !url.password) return url.href;

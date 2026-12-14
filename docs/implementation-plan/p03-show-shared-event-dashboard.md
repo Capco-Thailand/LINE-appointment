@@ -3,14 +3,14 @@ title: 'P03 — Show live attendance, food and payment summaries'
 type: feature
 ticket: 'p03-show-shared-event-dashboard'
 created: '2026-12-14'
-status: draft
+status: built
 baseline_revision: 'a78faa5b9d53d5eb9e669d9ecaa7f9d7c2844a49'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/DESIGN.md, design/EXPERIENCE.md, design/page/dashboard.html, customer-requirement/docs/API.md, customer-requirement/docs/SECURITY.md]
 ---
@@ -18,6 +18,10 @@ context: [docs/TESTING_STANDARD.md, foundation/docs/TESTING_STANDARD.md, design/
 **Ticket:** docs/tickets/p03-show-shared-event-dashboard.md
 
 **Issue:** [#30](https://github.com/Capco-Thailand/LINE-appointment/issues/30)
+
+**Requester approval:** https://github.com/Capco-Thailand/LINE-appointment/issues/30#issuecomment-7692896856
+
+The requester approved the plan commit and explicitly waived the independent plan reviewer and optional POD 4 check for P03 only. The regular quality checks and code review still apply.
 
 <frozen-after-approval reason="Approved product intent">
 
@@ -73,7 +77,35 @@ Use stable bounded participant pagination and aggregate all qualifying rows. Rej
 
 ## Review Triage Log
 
+| Finding | Verdict and action |
+| --- | --- |
+| Whole-percent rounding could report full payment with an unpaid account. | Medium, patched. Return the computed ratio and format partial results without showing an endpoint. |
+| The overview omitted total response accounts and food quantity. | Medium, patched. Show both, with food quantity only when food ordering is enabled. |
+| AC-029 evidence seeded non-GOING records without exercising a real departure. | Medium, patched. Confirm departure for a paid GOING response with orders and read all three aggregates again. |
+| The local report links do not work in a fresh checkout. | Low. Identify local-only reports and use the implementation PR's quality artifact for shared evidence. |
+| Query-plan and release-wide food accuracy evidence were absent. | Deferred to release verification. Record the remaining query-plan, load, and food summary checks separately from this ticket's functional evidence. |
+
 ## Verification
 
-- `npm run check` passes lint, types, Node tests and build.
-- `npm run test:routing` passes browser regressions. Archive the report and compare app and approved reference at 320 and 1280 px. Use a synthetic isolated preview when workspace settings would override its origin.
+- Dashboard access Red: `node --test --test-name-pattern="P03 dashboard access" tests/event-access.test.mjs` returned 404 for an anonymous request expected to reach the authenticated route and return 401.
+- Dashboard access Green: the same command passed the authenticated access, notes, event scope, hidden-data and revocation checks.
+- Dashboard totals Red: `node --test --test-name-pattern="P03 dashboard totals" tests/event-access.test.mjs` received no whole-event summary where it expected the zero-count summary.
+- Dashboard totals Green: the same command passed exact money and quantity, page-independent totals, no-data cases, and fresh RSVP, price and payment reads.
+- Browser Red: `npm run test:routing -- --grep P03` reached the authorized canonical event, then failed while looking for its dashboard link.
+- Browser Green: the focused command passed both P03 scenarios on Chromium 159.0.8154.6 on 2026-12-14 against the working tree based on `a418c2a87c61edc658dde6bdd70463e0feaca837`. The run includes a confirmed organizer price change that updates the subtotal and resets the affected payment on dashboard reentry. [Local-only focused report and paired captures](../../.wrangler/p03-verification/focused-browser-report-final/index.html)
+- Compared the overview and all three detail views against the approved dashboard at 320 and 1280 px. Both use distinct overview and detail panels and the same Thai section controls, with matching wrapping at 320 px. The application replaces prototype controls with live event details, refresh, pagination and payment rows. Chromium verified no horizontal overflow at either width and measured 44 px targets.
+- After code review, `npm run check` passed lint, strict types, all 90 Node tests, and the production build. [Local-only quality log](../../.wrangler/p03-verification/quality-reviewed.log)
+- `npm run test:routing -- --config .wrangler/p03-verification/playwright.config.ts` passed all 64 Chromium scenarios after code review with the isolated synthetic origin. The final HTML report archive passed its ZIP integrity check with SHA-256 `b2ecbdf498d9bc986869332b079a7a95ed3b2ef085548da79becc3fc496241c6`. [Local-only browser report archive](../../.wrangler/p03-verification/playwright-report-reviewed.zip)
+- The shareable CI evidence is the `playwright-report` artifact from this implementation PR's GitHub Actions Quality run. [Quality workflow](../../.github/workflows/quality.yml)
+- Post-review, the two focused Node tests and both P03 Chromium scenarios passed. The API returns 99.5% for 199 of 200 and 0.5% for one of 200. Chromium covers partial labels near either endpoint and shows food quantity only while ordering is enabled. [Local-only review-fix browser report](../../.wrangler/p03-verification/focused-browser-report-review-fixes/index.html)
+
+| Criteria | Verification | Result |
+| --- | --- | --- |
+| AC-014 | Disposable D1 totals and Chromium dashboard | GOING headcounts of two and three display five people and two accounts. Other responses have separate account counts. |
+| AC-017 | Disposable D1 totals and Chromium dashboard | Fractional, zero and unknown prices remain distinct. Exact large products, known-only subtotal and all-unknown selection were verified. |
+| AC-018 | Disposable D1 access, Chromium dashboard and A03 unavailable route | The organizer and a grantee before RSVP can read. Anonymous, unrelated and revoked access is denied. Only the organizer and response owner see the response notes. |
+| AC-029 | Disposable D1 totals and Chromium dashboard | Non-GOING responses do not affect people, food or payment totals. After a paid GOING response confirms departure and order removal, the next dashboard snapshot excludes its headcount, food and payment. Every remaining GOING account counts toward payment progress, including those without orders. |
+| AC-039 | Disposable D1 access and totals, and Chromium dashboard | Disabled features hide their data. Enabled tracking shows null completion and the Thai empty state when there are no GOING accounts. |
+| P03 paging and current reads | Disposable D1 totals and both P03 Chromium scenarios | Paging changes rows while leaving totals whole-event. Manual refresh and reentry read current data after RSVP, order, payment, and organizer price changes. |
+
+Remote D1 dashboard query plans and load behavior, and the release-wide Food Summary Accuracy target, still need verification. [PRD success measures](../../customer-requirement/PRD.md)

@@ -36,7 +36,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | PUT /events/:id/my-response | V/S | RsvpInput + expectedRevision and confirmationToken when required → OwnResponseView |
 | POST /events/:id/my-response/preview | V/S | Proposed RsvpInput + expectedRevision → revised amount, reset impact and confirmationToken when required. Read-only. |
 | PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → saved OwnResponseView |
-| GET /events/:id/dashboard | V | overview, aggregates, participant rows, food and payments (if enabled) |
+| GET /events/:id/dashboard | V | optional cursor and limit → event overview, participant page and whole-event summaries |
 | GET /events/:id/summary | V | query section=event/participants/food/payments; latest Thai copy text |
 
 All paths are prefixed `/api`. The share GET is read-only. The share POST takes an empty body, uses the authenticated actor, and records any eligible grant. Canonical reads use event ownership or the persisted grant. Draft, never-published cancelled, invalid, and unavailable invitations return the generic 404. Previously published cancelled invitations can grant a read-only view. A completed event's invitation resolves for an existing owner or grantee. Canonical response data omits the invitation token.
@@ -168,9 +168,17 @@ Success returns the saved `OwnResponseView`. A change advances `paymentRevision`
 
 An unavailable event returns the generic 404. Disabled tracking returns `403 PAYMENT_DISABLED`, an absent or ineligible response returns `403 PAYMENT_INELIGIBLE`, and a state that disallows updates returns `409 PAYMENT_CLOSED`. Payment reports are self-reported status updates. Existing obligation changes continue to apply the P01 revision and reset rules.
 
-## Proposed dashboard DTO
+## Shared event dashboard
 
-Dashboard returns count of accounts and guests, GOING/MAYBE/NOT_GOING, aggregate item quantity and amount, payment account counts and percentage null when no GOING. Omit LINE user IDs. Restrict notes to the response owner and organizer. Pagination must preserve summary totals.
+`GET /api/events/:id/dashboard` uses the same event owner or stored grant as the canonical event read, regardless of the viewer's RSVP. The read uses one D1 snapshot and returns `Cache-Control: private, no-store`. Missing or inaccessible events return the generic 404. An absent or expired session returns 401.
+
+- `title`, `eventDateTime`, `restaurantName`, `locationName`, `responseDeadline`, `effectiveStatus`, `viewerRole`, and `snapshotAt` describe the event and read time. Dates use ISO 8601 UTC or null where the event has no saved date.
+- `summary` contains `goingCount` (people across GOING responses), `goingAccountCount`, `maybeAccountCount`, `notGoingAccountCount`, and `responseAccountCount` (all saved responses). The dashboard returns headcounts and order quantities as decimal integer strings to preserve precision.
+- `participants.items` contains `id` (opaque response ID), `displayName`, `pictureUrl`, `rsvpStatus`, `guestCount`, and `updatedAt`. When food is enabled, each row also includes `foodOrders` with `menuItemId`, `name`, and `quantity` for GOING responses and `foodAmount` for GOING accounts using the same exact amounts as the own-response API. An order includes `notes` only for its response owner and the event organizer. When tracking is enabled, each GOING row also includes the self-reported `isPaid`. The read omits LINE identifiers, invitation tokens, and session metadata.
+- `food` contains whole-event `items` (`menuItemId`, `name`, `quantity`, `knownAmount`), `totalQuantity`, `knownSubtotal`, and `unknownItemCount` (distinct selected items with no price). It includes only GOING orders from the event. Amounts use exact decimal baht strings or null for unknown. A free item has amount `"0.00"`. An all-unknown selection has a null subtotal and an empty selection has subtotal `"0.00"`.
+- `payments` contains `paidAccountCount`, `unpaidAccountCount`, and `completionPercent` (100 × paid GOING accounts ÷ all GOING accounts, without whole-percent rounding). Every GOING account counts, including accounts without orders. With no GOING accounts, the percentage is null. The figures represent self-reported payment. The dashboard displays up to two decimal places and uses `<0.01%` or `>99.99%` for partial results beyond those bounds.
+
+When a feature is disabled, the read omits its dashboard data and retains its history. Participant pages are sorted by ascending response ID. `limit` defaults to 20 and accepts integers from 1 to 50. Pass `participants.nextCursor` back unchanged for the next page of the same event. A null cursor means the page is last. Malformed cursors and repeated pagination parameters return `400 INVALID_REQUEST` for authorized viewers. Every page returns current aggregate totals across the whole event.
 
 ## Errors and confirmation
 `STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `PAYMENT_INELIGIBLE`, `PAYMENT_CLOSED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.
