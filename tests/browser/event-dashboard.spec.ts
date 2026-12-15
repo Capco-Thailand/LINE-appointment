@@ -246,3 +246,111 @@ test('P03 browser dashboard AC-029 AC-039 announces loading, empty states and pa
   }
   await info.attach('Partial progress stays above zero', { body: await page.screenshot(), contentType: 'image/png' });
 });
+
+test('P04 AC-036 copies a fresh private summary, preserves manual selection, and clears failed reads', async ({ page, line, authDb }, info) => {
+  const { db } = authDb;
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text: string) {
+        if (sessionStorage.getItem('p04-block-clipboard')) throw new Error('Clipboard denied');
+        sessionStorage.setItem('p04-clipboard', text);
+      },
+    } });
+  });
+  await line.mode('in-client');
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'นัดหมายของฉัน' })).toBeVisible();
+  const id = await line.seedUndatedDraft('นัดกินข้าวตัวอย่าง');
+  const path = '/events/' + id + '/dashboard';
+  await db.batch([
+    db.prepare("UPDATE events SET status = 'CLOSED', published_at = 1, restaurant_name = 'ร้านบ้านใบชา' WHERE id = ?").bind(id),
+    db.prepare(`INSERT INTO event_responses (id,event_id,user_id,rsvp_status,guest_count,is_paid,created_at,updated_at)
+      SELECT 'p04-copy-response',id,organizer_id,'GOING',2,1,1,1 FROM events WHERE id = ?`).bind(id),
+    db.prepare(`INSERT INTO menu_items (id,event_id,name,price_satang,display_order,created_at,updated_at)
+      VALUES ('p04-copy-rice',?,'ข้าวกะเพรา',8000,0,1,1),('p04-copy-sweet',?,'ของหวาน',NULL,1,1,1)`).bind(id, id),
+    db.prepare(`INSERT INTO food_orders (id,response_id,menu_item_id,quantity,notes,created_at,updated_at)
+      VALUES ('p04-copy-order-1','p04-copy-response','p04-copy-rice',2,'ขอแยกพริก',1,1),
+        ('p04-copy-order-2','p04-copy-response','p04-copy-sweet',1,NULL,1,1)`),
+  ]);
+  await page.goto(path);
+  await expect(page.getByText(/ขอแยกพริก/)).toBeVisible();
+  await db.batch([
+    db.prepare("UPDATE events SET title = 'นัดกินข้าวฉบับล่าสุด' WHERE id = ?").bind(id),
+    db.prepare("UPDATE event_responses SET guest_count = 4 WHERE id = 'p04-copy-response'"),
+    db.prepare("UPDATE menu_items SET price_satang = 8051 WHERE id = 'p04-copy-rice'"),
+  ]);
+  const clipboard = () => page.evaluate(() => sessionStorage.getItem('p04-clipboard'));
+  const copy = (section: string) => summaryButton(page, 'คัดลอกสรุป' + section);
+  await copy('นัดหมาย').click();
+  await expect.poll(clipboard).toContain('นัดกินข้าวฉบับล่าสุด');
+  await expect(page.getByText('คัดลอกสรุปแล้ว', { exact: true })).toBeVisible();
+  await expect(page.getByText('นัดกินข้าวตัวอย่าง · ร้านบ้านใบชา')).toBeVisible();
+
+  await copy('ผู้เข้าร่วม').click();
+  await expect.poll(clipboard).toContain('4 คน จาก 1 บัญชี');
+  expect(await clipboard()).not.toMatch(/Synthetic LINE User|ขอแยกพริก|p04-copy-response/);
+  await summaryButton(page, 'การชำระเงิน').click();
+  await copy('การชำระเงิน').click();
+  await expect.poll(clipboard).toContain('แจ้งว่าจ่ายแล้ว 1 จาก 1 บัญชี');
+  const copied = await clipboard();
+
+  await page.evaluate(() => sessionStorage.setItem('p04-block-clipboard', 'yes'));
+  await summaryButton(page, 'อาหาร').click();
+  await copy('อาหาร').click();
+  const fallback = page.getByRole('textbox', { name: 'ข้อความสรุปสำหรับคัดลอก' });
+  await expect(fallback).toBeFocused();
+  await expect(fallback).toHaveAttribute('readonly', '');
+  await expect(fallback).toHaveValue(/฿161\.02[\s\S]*ของหวาน.*ยังไม่ระบุราคา/);
+  expect(await fallback.evaluate((field: HTMLTextAreaElement) => [field.selectionStart, field.selectionEnd]))
+    .toEqual([0, (await fallback.inputValue()).length]);
+
+  const reference = await page.context().newPage();
+  try {
+    await reference.goto(new URL('../../design/page/dashboard.html', import.meta.url).href);
+    await summaryButton(reference, 'อาหาร').click();
+    await summaryButton(reference, 'คัดลอกสรุปอาหาร').click();
+    for (const width of [320, 1280]) {
+      for (const [label, target] of [['Application', page], ['Approved reference', reference]] as const) {
+        await target.setViewportSize({ width, height: 800 });
+        expect(await target.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        expect((await summaryButton(target, 'คัดลอกสรุปอาหาร').boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await info.attach(label + ' · food copy fallback · ' + width + ' px', {
+          body: await target.getByRole('main').screenshot(), contentType: 'image/png',
+        });
+      }
+    }
+  } finally {
+    await reference.close();
+  }
+
+  line.afterEventResponse = async (request, response) => new URL(request.url()).pathname.endsWith('/summary')
+    ? new Response(null, { status: 500 }) : response;
+  await page.evaluate(() => sessionStorage.removeItem('p04-block-clipboard'));
+  await copy('อาหาร').click();
+  await expect(page.getByRole('alert')).toHaveText('โหลดข้อความสรุปไม่สำเร็จ ลองอีกครั้ง');
+  await expect(fallback).toHaveCount(0);
+  expect(await clipboard()).toBe(copied);
+  await info.attach('Failed fresh request clears the copy preview', {
+    body: await page.screenshot(), contentType: 'image/png',
+  });
+  line.afterEventResponse = undefined;
+
+  await summaryButton(page, 'การชำระเงิน').click();
+  await db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(id).run();
+  await copy('การชำระเงิน').click();
+  await expect(page.getByText('ไม่มีข้อความสรุปสำหรับส่วนนี้')).toBeVisible();
+  expect(await clipboard()).toBe(copied);
+  await expect(summaryButton(page, 'การชำระเงิน')).toHaveCount(0);
+  await expect(copy('การชำระเงิน')).toHaveCount(0);
+  await expect(page.getByText('แจ้งว่าจ่ายแล้ว 1 จาก 1 บัญชี')).toHaveCount(0);
+
+  await summaryButton(page, 'อาหาร').click();
+  await db.prepare('UPDATE events SET enable_food_ordering = 0 WHERE id = ?').bind(id).run();
+  await copy('อาหาร').click();
+  await expect(page.getByText('ไม่มีข้อความสรุปสำหรับส่วนนี้')).toBeVisible();
+  await expect(summaryButton(page, 'อาหาร')).toHaveCount(0);
+  await expect(copy('อาหาร')).toHaveCount(0);
+  await expect(page.getByText(/จำนวนอาหารทั้งหมด|ขอแยกพริก/)).toHaveCount(0);
+  expect(await clipboard()).toBe(copied);
+});

@@ -50,3 +50,6 @@ export type EventDashboard = {
     completionPercent: number | null;
   };
 };
+
+export const summarySections = ['event', 'participants', 'food', 'payments'] as const;
+export type SummarySection = (typeof summarySections)[number];

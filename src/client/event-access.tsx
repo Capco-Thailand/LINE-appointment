@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
@@ -9,7 +10,7 @@ import type { OwnResponseView } from '../shared/event-response.ts';
 import type { EventStatus } from '../shared/my-events.ts';
 import { EventDraftForm } from './event-draft-form.tsx';
 import { EventMenuManager, isOrganizerMenu } from './event-menu-manager.tsx';
-import { EventManagement, isManagedEvent, lifecycleStatusLabels, type ManagedEvent } from './event-management.tsx';
+import { EventManagement, isManagedEvent, type ManagedEvent } from './event-management.tsx';
 import { readEventSnapshot, type EventSnapshot } from './event-time.ts';
 import type { OrganizerMenu } from '../shared/event-menu.ts';
 

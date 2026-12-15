@@ -25,7 +25,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /events/:id/duplicate | O | expectedRevision → 201 independent DRAFT |
 | POST /events/:id/close | O | expectedRevision → CLOSED |
 | POST /events/:id/reopen | O | expectedRevision + deadline (null/future) → PUBLISHED |
-| POST /events/:id/complete | O | expectedRevision, confirmUnpaid if warning → COMPLETED |
+| POST /events/:id/complete | O | expectedRevision and optional confirmUnpaid → COMPLETED or current unpaid account warning |
 | POST /events/:id/cancel | O | expectedRevision → CANCELLED |
 | PATCH /events/:id/restaurant | O | Partial restaurant fields + expectedRevision → restaurant fields and new revision |
 | GET /events/:id/menu | V | Active items for participants. Organizers also see inactive items, restaurant details, and revision |
@@ -37,7 +37,7 @@ A=authenticated; V=event access (owner or recorded valid-link grant); O=owner; S
 | POST /events/:id/my-response/preview | V/S | Proposed RsvpInput + expectedRevision → revised amount, reset impact and confirmationToken when required. Read-only. |
 | PATCH /events/:id/my-payment | V/S | `{isPaid,paymentRevision}` → saved OwnResponseView |
 | GET /events/:id/dashboard | V | optional cursor and limit → event overview, participant page and whole-event summaries |
-| GET /events/:id/summary | V | query section=event/participants/food/payments; latest Thai copy text |
+| GET /events/:id/summary | V | query section=event/participants/food/payments → current Thai text or null |
 
 All paths are prefixed `/api`. The share GET is read-only. The share POST takes an empty body, uses the authenticated actor, and records any eligible grant. Canonical reads use event ownership or the persisted grant. Draft, never-published cancelled, invalid, and unavailable invitations return the generic 404. Previously published cancelled invitations can grant a read-only view. A completed event's invitation resolves for an existing owner or grantee. Canonical response data omits the invitation token.
 
@@ -110,6 +110,10 @@ The owner sends `expectedRevision` to close, reopen, complete, or cancel an even
 
 Close applies to an open published event. Reopen and complete apply to an effectively CLOSED event. Cancel applies to DRAFT, PUBLISHED, or CLOSED. Each transition checks the session, owner, revision, and allowed state in its D1 update. Terminal events keep their existing history and invitation permissions.
 
+For completion, send only `expectedRevision` on the first attempt. When tracking is enabled and one or more GOING accounts have yet to report payment, the response is `409 COMPLETION_CONFIRMATION_REQUIRED` with the positive integer `error.unpaidAccountCount`. The event stays CLOSED. The count includes every GOING account once, regardless of its guest count or saved orders. To confirm, submit the same event revision and the reviewed count as `confirmUnpaid`.
+
+D1 checks the unpaid count as part of the completion update. If it changed to another positive count, the API returns that count and requires another confirmation. With tracking disabled or zero unpaid GOING accounts, completion proceeds subject to the same owner, session, revision, and lifecycle checks.
+
 While effectively CLOSED, PATCH accepts title, description, event date and time, location name and URL, restaurant contact, and response deadline. Saving those fields persists CLOSED even when the deadline is changed or cleared. Invalid transitions return 409 and an invalid reopen deadline returns 422.
 
 ## Own RSVP
@@ -180,5 +184,11 @@ An unavailable event returns the generic 404. Disabled tracking returns `403 PAY
 
 When a feature is disabled, the read omits its dashboard data and retains its history. Participant pages are sorted by ascending response ID. `limit` defaults to 20 and accepts integers from 1 to 50. Pass `participants.nextCursor` back unchanged for the next page of the same event. A null cursor means the page is last. Malformed cursors and repeated pagination parameters return `400 INVALID_REQUEST` for authorized viewers. Every page returns current aggregate totals across the whole event.
 
+## Copy current summaries
+
+`GET /api/events/:id/summary?section=event` returns `{"data":{"text":"..."}}` with Thai plain text regenerated from the current authorized dashboard totals. Choose exactly one of `event`, `participants`, `food`, or `payments`. Requests use the dashboard's read access and `Cache-Control: private, no-store`. An invalid or repeated section returns `400 INVALID_REQUEST` for authorized viewers. Unauthenticated callers receive 401. Missing and inaccessible events share the generic 404.
+
+Participant and payment text uses whole-event aggregates. Food includes item names, quantities, and exact known baht amounts, including ฿0.00 for free items. Unknown prices have a separate label and any partial subtotal is labeled as known-only. Disabled food or payment tracking returns `{"data":{"text":null}}` for the corresponding section. The summary omits participant profiles, private notes, contact fields, and identifiers for every viewer. Copying makes no state change.
+
 ## Errors and confirmation
-`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `PAYMENT_INELIGIBLE`, `PAYMENT_CLOSED`, `CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Complete warning only if tracking enabled and unpaid GOING (proposed). Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.
+`STALE_REVISION`, `STALE_PAYMENT_REVISION`, `CAPACITY_EXCEEDED`, `RESPONSES_CLOSED`, `INVALID_MENU`, `PAYMENT_DISABLED`, `PAYMENT_INELIGIBLE`, `PAYMENT_CLOSED`, `CONFIRMATION_REQUIRED`, `COMPLETION_CONFIRMATION_REQUIRED`, `INVALID_TRANSITION`, `PUBLISH_VALIDATION_FAILED`, `UNAUTHENTICATED`, `EVENT_NOT_FOUND`. On stale error refresh event/response and allow user to re-apply after review. Never treat failed confirmation or payment preview as saved. All confirm calls bind to same revision as preview; recompute at apply, reject stale. Generate OpenAPI from the implemented validated schemas as the remaining endpoints are added.

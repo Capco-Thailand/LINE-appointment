@@ -46,7 +46,8 @@ function HomeEventCard({ card, view, actionRef }: { card: EventCard; view: Event
         {rsvpStatus && ` · คำตอบของฉัน: ${responseLabels[rsvpStatus]}`}
         {isPaid !== null && (isPaid ? ' · จ่ายแล้ว' : ' · ยังไม่จ่าย')}
       </p>
-      <Link ref={actionRef} className="home-action" to={canonicalPath} state={{ homePath: homePath(view) }}>{action}</Link>
+      <Link ref={actionRef} className="home-action" to={view === 'past' ? canonicalPath + '/dashboard' : canonicalPath}
+        state={{ homePath: homePath(view) }}>{action}</Link>
     </article>
   );
 }

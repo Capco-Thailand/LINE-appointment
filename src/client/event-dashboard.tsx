@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, useLocation } from 'react-router';
-import type { EventDashboard } from '../shared/event-dashboard.ts';
+import type { EventDashboard, SummarySection } from '../shared/event-dashboard.ts';
 import { rsvpLabels } from '../shared/event-response.ts';
 import { canonicalEventPath, isHomePath } from '../shared/return-to.ts';
-import { lifecycleStatusLabels } from './event-management.tsx';
 import { formatEventTime } from './event-time.ts';
+import { selectCopyText } from './clipboard.ts';
 
 const tabs = { participants: 'ผู้เข้าร่วม', food: 'อาหาร', payments: 'การชำระเงิน' } as const;
 type DashboardTab = keyof typeof tabs;
@@ -14,6 +15,48 @@ type DashboardState = {
   cursors: Cursors;
   status: 'loading' | 'ready' | 'failed' | 'unavailable';
 };
+
+type CopyResult = { status: 'loading' | 'copied' | 'failed' | 'unavailable' }
+  | { status: 'manual'; text: string };
+
+const copyFeedback = {
+  loading: 'กำลังโหลดข้อความสรุป…',
+  copied: 'คัดลอกสรุปแล้ว',
+  failed: 'โหลดข้อความสรุปไม่สำเร็จ ลองอีกครั้ง',
+  unavailable: 'ไม่มีข้อความสรุปสำหรับส่วนนี้',
+  manual: 'เลือกข้อความแล้ว คัดลอกด้วยเมนูหรือแป้นพิมพ์ได้เลย',
+};
+
+function DashboardCopy({ section, result, onCopy }: {
+  section: SummarySection;
+  result?: CopyResult;
+  onCopy: (section: SummarySection) => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (result?.status === 'manual') selectCopyText(field.current);
+  }, [result]);
+
+  return (
+    <div className="dashboard-stack">
+      <div className="dashboard-actions">
+        <button type="button" className="home-action" aria-disabled={result?.status === 'loading' || undefined}
+          onClick={() => { if (result?.status !== 'loading') onCopy(section); }}>
+          คัดลอกสรุป{section === 'event' ? 'นัดหมาย' : tabs[section]}
+        </button>
+      </div>
+      {result && <p className="access-notice" role={result.status === 'failed' ? 'alert' : 'status'}>
+        {copyFeedback[result.status]}
+      </p>}
+      {result?.status === 'manual' && (
+        <div className="draft-field">
+          <label htmlFor={`dashboard-copy-${section}`}>ข้อความสรุปสำหรับคัดลอก</label>
+          <textarea id={`dashboard-copy-${section}`} ref={field} value={result.text} rows={4} readOnly />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function count(value: string | number) {
   return BigInt(value).toLocaleString('th-TH');
@@ -113,7 +156,6 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
   unavailable: ReactNode;
 }) {
   const { state: locationState } = useLocation();
-  const homePath = isHomePath(locationState?.homePath) ? locationState.homePath : '/';
   const eventPath = canonicalEventPath(eventId);
   const [request, setRequest] = useState<Cursors>([null]);
   const [dashboard, setDashboard] = useState<DashboardState>({ page: null, cursors: [null], status: 'loading' });
@@ -121,6 +163,10 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
   const { page, cursors, status } = dashboard;
   const activeTab = (tab === 'food' && !page?.food) || (tab === 'payments' && !page?.payments) ? 'participants' : tab;
   const [announcement, setAnnouncement] = useState('');
+  const [copy, setCopy] = useState<{ section: SummarySection; result: CopyResult } | null>(null);
+  const copyRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => copyRequest.current?.abort(), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,8 +200,60 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
     return () => controller.abort();
   }, [eventPath, refreshSession, request]);
 
+  function clearCopy() {
+    copyRequest.current?.abort();
+    setCopy(null);
+  }
+
+  async function copySummary(section: SummarySection) {
+    copyRequest.current?.abort();
+    const controller = new AbortController();
+    copyRequest.current = controller;
+    const { signal } = controller;
+    setCopy({ section, result: { status: 'loading' } });
+    try {
+      const response = await fetch('/api' + eventPath + '/summary?section=' + section, {
+        signal, cache: 'no-store', redirect: 'error',
+      });
+      if (signal.aborted) return;
+      if (response.status === 401) refreshSession();
+      if (!response.ok) throw new Error('Summary read failed');
+      const payload = await response.json();
+      if (signal.aborted) return;
+      const summaryText = payload.data?.text;
+      if (summaryText === null && (section === 'food' || section === 'payments')) {
+        setDashboard((current) => {
+          const data = current.page;
+          if (!data) return current;
+          const items = data.participants.items.map((person) => section === 'food'
+            ? { ...person, foodOrders: undefined, foodAmount: undefined }
+            : { ...person, isPaid: undefined });
+          return { ...current, page: { ...data, [section]: undefined, participants: { ...data.participants, items } } };
+        });
+        setTab('participants');
+        setCopy({ section, result: { status: 'unavailable' } });
+        return;
+      }
+      if (typeof summaryText !== 'string' || !summaryText) throw new Error('Summary response invalid');
+      try {
+        await navigator.clipboard.writeText(summaryText);
+        if (!signal.aborted) setCopy({ section, result: { status: 'copied' } });
+      } catch {
+        if (!signal.aborted) setCopy({ section, result: { status: 'manual', text: summaryText } });
+      }
+    } catch {
+      if (!signal.aborted) setCopy({ section, result: { status: 'failed' } });
+    }
+  }
+
+  function summaryCopy(section: SummarySection) {
+    return <DashboardCopy section={section} result={copy?.section === section ? copy.result : undefined}
+      onCopy={(next) => void copySummary(next)} />;
+  }
+
   function load(next: Cursors) {
     if (status === 'loading') return;
+    clearCopy();
     setDashboard((current) => ({ ...current, status: 'loading' }));
     setAnnouncement('');
     setRequest(next);
@@ -165,14 +263,16 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
   const previous = cursors.length > 1;
   const next = page?.participants.nextCursor;
   const busy = status === 'loading';
+  const terminal = page?.effectiveStatus === 'COMPLETED' || page?.effectiveStatus === 'CANCELLED';
+  const homePath = isHomePath(locationState?.homePath) ? locationState.homePath : terminal ? '/?view=past' : '/';
 
   return (
     <div className="dashboard-stack">
       <header className="dashboard-stack">
         <nav className="dashboard-actions dashboard-navigation" aria-label="เมนูนัดหมาย">
-          <Link to={homePath}>หน้าหลัก</Link>
+          <Link to={homePath}>{homePath === '/?view=past' ? 'กลับไปที่นัดหมายที่ผ่านมา' : 'หน้าหลัก'}</Link>
           <Link to={eventPath} state={{ homePath }}>คำตอบของคุณ</Link>
-          {page?.viewerRole === 'organizer' && <Link to={eventPath + '/manage'} state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}
+          {page?.viewerRole === 'organizer' && !terminal && <Link to={eventPath + '/manage'} state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}
         </nav>
         <h1>สรุปนัดหมาย</h1>
         {page && (
@@ -202,6 +302,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
         <div className="dashboard-actions">
           <button type="button" className="home-action" aria-disabled={busy} onClick={() => load([null])}>อัปเดตข้อมูล</button>
         </div>
+        {page && summaryCopy('event')}
         <p role="status" className={busy ? 'access-notice' : 'sr-only'}>{busy ? 'กำลังอัปเดตข้อมูลสรุป…' : announcement}</p>
         {status === 'failed' && <p className="access-notice" role="alert">อัปเดตข้อมูลสรุปไม่สำเร็จ ลองกดอัปเดตข้อมูลอีกครั้ง</p>}
       </section>
@@ -211,26 +312,33 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
           <div className="dashboard-actions" role="group" aria-label="เลือกข้อมูลสรุป">
             {(Object.keys(tabs) as DashboardTab[]).filter((key) => key === 'participants' || page[key]).map((key) => (
               <button type="button" key={key} className={activeTab === key ? 'home-action home-primary' : 'home-action'}
-                aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => setTab(key)}>
+                aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => {
+                  if (activeTab !== key) clearCopy();
+                  setTab(key);
+                }}>
                 {tabs[key]}
               </button>
             ))}
           </div>
+          {copy?.result.status === 'unavailable' && <p className="access-notice" role="status">{copyFeedback.unavailable}</p>}
           <section className="dashboard-stack" id="dashboard-participants" aria-labelledby="dashboard-participants-title" hidden={activeTab !== 'participants'}>
             <h3 id="dashboard-participants-title">ผู้เข้าร่วม</h3>
             <p className="dashboard-muted">ยังไม่แน่ใจ {count(page.summary.maybeAccountCount)} · ไม่เข้าร่วม {count(page.summary.notGoingAccountCount)}</p>
             <ParticipantList items={page.participants.items} empty={page.summary.responseAccountCount === 0} />
+            {summaryCopy('participants')}
           </section>
           {page.food && (
             <section className="dashboard-stack" id="dashboard-food" aria-labelledby="dashboard-food-title" hidden={activeTab !== 'food'}>
               <h3 id="dashboard-food-title">อาหาร</h3>
               <DashboardFood food={page.food} />
+              {summaryCopy('food')}
             </section>
           )}
           {page.payments && (
             <section className="dashboard-stack" id="dashboard-payments" aria-labelledby="dashboard-payments-title" hidden={activeTab !== 'payments'}>
               <h3 id="dashboard-payments-title">การชำระเงิน</h3>
               <DashboardPayments payments={page.payments} going={page.summary.goingAccountCount} items={page.participants.items} />
+              {summaryCopy('payments')}
             </section>
           )}
           {activeTab !== 'food' && (previous || next) && (
