@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
@@ -12,6 +12,7 @@ import { EventDraftForm } from './event-draft-form.tsx';
 import { EventMenuManager, isOrganizerMenu } from './event-menu-manager.tsx';
 import { EventManagement, isManagedEvent, type ManagedEvent } from './event-management.tsx';
 import { readEventSnapshot, type EventSnapshot } from './event-time.ts';
+import { useVisibleProductEvent } from './product-analytics.ts';
 import type { OrganizerMenu } from '../shared/event-menu.ts';
 
 type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu' | 'manage';
@@ -99,12 +100,18 @@ export function UnavailableEvent() {
 
 function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccessProps & { segment: string }) {
   const [result, setResult] = useState<VisibleEventResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const resultRegion = useRef<HTMLDivElement>(null);
   const latest = useRef<VisibleEventResult | null>(null);
   const pending = useRef<Promise<EventResult> | null>(null);
   const { pathname, search, hash, state } = useLocation();
   const [copyRecovered] = useState(() => state?.copyRecovered === true);
   const title = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
+  useVisibleProductEvent('event_opened', route === 'event' && result?.kind === 'event');
 
   const acceptResult = useCallback((next: VisibleEventResult) => {
     const current = latest.current;
@@ -153,16 +160,30 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     void navigate(pathname + search + hash, { replace: true, state: { ...state, copyRecovered: false } });
   }, [hash, navigate, pathname, result, search, state]);
 
+  useLayoutEffect(() => {
+    if (!result || result.kind === 'failed' || !restoreFocus.current) return;
+    const heading = resultRegion.current?.querySelector('h1');
+    if (heading) {
+      restoreFocus.current = false;
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [result]);
+
   useEffect(() => {
     pending.current ??= requestEvent(route, segment, csrfToken);
     let active = true;
     void pending.current.then((next) => {
       if (!active) return;
       if (next.kind === 'session') refreshSession();
-      else acceptResult(next);
+      else {
+        restoreFocus.current = next.kind !== 'failed' && (retryButton.current === document.activeElement || state?.focusEventHeading === true);
+        acceptResult(next);
+        setRetrying(false);
+      }
     });
     return () => { active = false; };
-  }, [route, segment, csrfToken, refreshSession, acceptResult]);
+  }, [route, segment, csrfToken, refreshSession, acceptResult, attempt, state?.focusEventHeading]);
 
   useEffect(() => {
     if ((route !== 'event' && route !== 'manage') || result?.kind !== 'event'
@@ -191,28 +212,28 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
   if (!result) {
     return <section className="access-panel"><p role="status">กำลังเปิดนัดหมาย</p></section>;
   }
-  if (result.kind === 'canonical') return <Navigate to={result.path} replace />;
-  if (result.kind === 'unavailable') return <UnavailableEvent />;
+  if (result.kind === 'canonical') return <Navigate to={result.path} replace state={{ focusEventHeading: restoreFocus.current }} />;
+  if (result.kind === 'unavailable') return <div ref={resultRegion}><UnavailableEvent /></div>;
   if (result.kind === 'menu') return (
-    <EventMenuManager initialMenu={result.menu} eventPath={canonicalEventPath(segment)}
-      csrfToken={csrfToken} refreshSession={refreshSession} />
+    <div ref={resultRegion}><EventMenuManager initialMenu={result.menu} eventPath={canonicalEventPath(segment)}
+      csrfToken={csrfToken} refreshSession={refreshSession} /></div>
   );
   if (result.kind === 'event') {
     if (route === 'manage' && result.management) {
-      return <EventManagement event={result.management} eventPath={canonicalEventPath(segment)}
+      return <div ref={resultRegion}><EventManagement event={result.management} eventPath={canonicalEventPath(segment)}
         csrfToken={csrfToken} refreshSession={refreshSession} acceptEvent={(event, snapshot) => {
           const current = latest.current;
           return current?.kind === 'event' && acceptResult({
             ...current, title: event.title, description: event.description, status: event.effectiveStatus,
             responseDeadline: event.responseDeadline, revision: event.revision, management: event, snapshot,
           });
-        }} />;
+        }} /></div>;
     }
     if (route === 'edit' && result.draft) {
-      return <EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} />;
+      return <div ref={resultRegion}><EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} /></div>;
     }
     return (
-      <section className="access-panel" aria-labelledby="event-title">
+      <div ref={resultRegion}><section className="access-panel" aria-labelledby="event-title">
         {(result.status === 'DRAFT' || result.status === 'PUBLISHED' || result.status === 'CLOSED') &&
           <p className="home-status" data-status={result.status}>{lifecycleStatusLabels[result.status]}</p>}
         <h1 id="event-title" ref={title} tabIndex={copyRecovered ? -1 : undefined}>{result.title}</h1>
@@ -246,13 +267,21 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
           <EventDuplicate eventPath={canonicalEventPath(segment)} revision={result.duplicateRevision}
             csrfToken={csrfToken} refreshSession={refreshSession} />
         )}
-      </section>
+      </section></div>
     );
   }
   return (
     <section className="access-panel" aria-labelledby="event-access-title">
       <h1 id="event-access-title">เปิดนัดหมายไม่สำเร็จ</h1>
-      <button type="button" onClick={() => window.location.reload()}>ลองอีกครั้ง</button>
+      {retrying
+        ? <p role="status">กำลังเปิดนัดหมาย</p>
+        : <p className="access-notice" role="alert">ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>}
+      <button type="button" ref={retryButton} aria-disabled={retrying || undefined} onClick={() => {
+        if (retrying) return;
+        pending.current = null;
+        setRetrying(true);
+        setAttempt((count) => count + 1);
+      }}>ลองอีกครั้ง</button>
       <EventHomeLink />
     </section>
   );

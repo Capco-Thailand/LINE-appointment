@@ -170,7 +170,10 @@ export async function checkLineAccess(): Promise<LineAccess> {
 
     const response = await fetchCurrentSession();
     if (response.status === 401) return await signedOutAccess(response, returnTo);
-    if (response.ok) return await readVerified(response, returnTo);
+    if (response.ok) {
+      const destination = returnTo === '/' && url.pathname !== '/' ? '/page-not-found' : returnTo;
+      return await readVerified(response, destination);
+    }
     return { kind: 'failed' };
   } catch {
     return { kind: 'failed', retry: { kind: 'reload', returnTo } };

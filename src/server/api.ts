@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Context } from 'hono';
+import type { ProductAnalyticsSink } from '../shared/product-analytics.ts';
 import type { AuthenticatedSession } from './auth/session.ts';
 
 export type ApiEnv = {
@@ -9,7 +10,7 @@ export type ApiEnv = {
     LINE_CHANNEL_ID?: string;
     ALLOW_INSECURE_LOCAL_SESSION_COOKIE?: string;
   };
-  Variables: { requestId: string; session: AuthenticatedSession };
+  Variables: { requestId: string; session: AuthenticatedSession; productAnalytics?: ProductAnalyticsSink };
 };
 
 export function apiError(c: Context<ApiEnv>, status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 500,

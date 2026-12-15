@@ -5,6 +5,7 @@ import type { EventDashboard, SummarySection } from '../shared/event-dashboard.t
 import { rsvpLabels } from '../shared/event-response.ts';
 import { canonicalEventPath, isHomePath } from '../shared/return-to.ts';
 import { formatEventTime } from './event-time.ts';
+import { recordBrowserProductEvent, useVisibleProductEvent } from './product-analytics.ts';
 import { selectCopyText } from './clipboard.ts';
 
 const tabs = { participants: 'ผู้เข้าร่วม', food: 'อาหาร', payments: 'การชำระเงิน' } as const;
@@ -161,10 +162,20 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
   const [dashboard, setDashboard] = useState<DashboardState>({ page: null, cursors: [null], status: 'loading' });
   const [tab, setTab] = useState<DashboardTab>('participants');
   const { page, cursors, status } = dashboard;
+  useVisibleProductEvent('dashboard_viewed', page !== null);
   const activeTab = (tab === 'food' && !page?.food) || (tab === 'payments' && !page?.payments) ? 'participants' : tab;
   const [announcement, setAnnouncement] = useState('');
   const [copy, setCopy] = useState<{ section: SummarySection; result: CopyResult } | null>(null);
   const copyRequest = useRef<AbortController | null>(null);
+  const participantTab = useRef<HTMLButtonElement>(null);
+
+  function recoverSectionFocus(section: 'food' | 'payments') {
+    const focused = document.activeElement;
+    const sectionId = `dashboard-${section}`;
+    if (focused?.getAttribute('aria-controls') === sectionId || focused?.closest('#' + sectionId)) {
+      participantTab.current?.focus();
+    }
+  }
 
   useEffect(() => () => copyRequest.current?.abort(), []);
 
@@ -189,6 +200,8 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
         if (typeof data?.title !== 'string' || !data.summary || !Array.isArray(data.participants?.items)) {
           throw new Error('Dashboard response invalid');
         }
+        if (!data.food) recoverSectionFocus('food');
+        if (!data.payments) recoverSectionFocus('payments');
         setDashboard({ page: data, cursors: request, status: 'ready' });
         setTab((current) => (current === 'food' && !data.food) || (current === 'payments' && !data.payments) ? 'participants' : current);
         setAnnouncement(request.length > 1 ? `โหลดคำตอบหน้า ${request.length} แล้ว` : 'อัปเดตข้อมูลแล้ว');
@@ -222,6 +235,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
       if (signal.aborted) return;
       const summaryText = payload.data?.text;
       if (summaryText === null && (section === 'food' || section === 'payments')) {
+        recoverSectionFocus(section);
         setDashboard((current) => {
           const data = current.page;
           if (!data) return current;
@@ -237,6 +251,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
       if (typeof summaryText !== 'string' || !summaryText) throw new Error('Summary response invalid');
       try {
         await navigator.clipboard.writeText(summaryText);
+        recordBrowserProductEvent('summary_copied');
         if (!signal.aborted) setCopy({ section, result: { status: 'copied' } });
       } catch {
         if (!signal.aborted) setCopy({ section, result: { status: 'manual', text: summaryText } });
@@ -312,7 +327,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
           <div className="dashboard-actions" role="group" aria-label="เลือกข้อมูลสรุป">
             {(Object.keys(tabs) as DashboardTab[]).filter((key) => key === 'participants' || page[key]).map((key) => (
               <button type="button" key={key} className={activeTab === key ? 'home-action home-primary' : 'home-action'}
-                aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => {
+                ref={key === 'participants' ? participantTab : undefined} aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => {
                   if (activeTab !== key) clearCopy();
                   setTab(key);
                 }}>

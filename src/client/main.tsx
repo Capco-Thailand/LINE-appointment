@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { AccessGate } from './access-gate.tsx';
 import { unavailableInvitePath } from '../shared/return-to.ts';
 import { EventAccess, UnavailableEvent } from './event-access.tsx';
@@ -30,7 +30,13 @@ createRoot(container).render(
               <Route path="/events/:segment/share" element={<EventPublicationRoute view="share" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/events/:segment/dashboard" element={<EventAccess route="dashboard" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path={unavailableInvitePath} element={<UnavailableEvent />} />
-              <Route path="*" element={<h1 className="text-3xl font-semibold">Gathering</h1>} />
+              <Route path="*" element={
+                <section className="access-panel" aria-labelledby="not-found-title">
+                  <h1 id="not-found-title">ไม่พบหน้านี้</h1>
+                  <p>ตรวจสอบลิงก์ หรือกลับไปดูนัดหมายของคุณ</p>
+                  <Link to="/" className="access-action">กลับไปหน้านัดหมายของฉัน</Link>
+                </section>
+              } />
             </Routes>
           </main>
         </BrowserRouter>

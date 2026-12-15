@@ -29,7 +29,10 @@ export default defineConfig(({ isPreview }) => {
         remoteBindings: false,
       }),
     ],
-    define: { 'import.meta.env.VITE_LIFF_ID': JSON.stringify('synthetic-liff-id') },
+    define: {
+      'import.meta.env.VITE_LIFF_ID': JSON.stringify('synthetic-liff-id'),
+      'import.meta.env.GATHERING_TEST_ANALYTICS': 'true',
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('../../src/client', import.meta.url)),

@@ -5,6 +5,7 @@ import { isEventPreview, isEventShare, readPublicationFields,
 import { canonicalEventPath, isCanonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
 import { UnavailableEvent } from './event-access.tsx';
 import { formatEventTime } from './event-time.ts';
+import { recordBrowserProductEvent } from './product-analytics.ts';
 import { selectCopyText } from './clipboard.ts';
 import { invitationUrl, shareInvitation } from './line-access.ts';
 
@@ -222,6 +223,7 @@ function ShareEvent({ data, eventPath }: { data: EventShareData; eventPath: stri
   }, []);
 
   async function send() {
+    if (sending) return;
     setSending(true);
     setFeedback('กำลังเปิดตัวเลือกการแชร์ของ LINE');
     // LINE limits text to 5000 UTF-16 code units. Reserve space for date and invitation.
@@ -229,7 +231,9 @@ function ShareEvent({ data, eventPath }: { data: EventShareData; eventPath: stri
     const title = shortenShareText(data.title, data.locationName ? Math.floor(budget / 2) : budget);
     const venue = data.locationName && shortenShareText(data.locationName, budget - title.length);
     const message = [title, date, venue, url].filter(Boolean).join('\n');
-    setFeedback(deliveryFeedback[await shareInvitation(message)]);
+    const outcome = await shareInvitation(message);
+    if (outcome === 'sent') recordBrowserProductEvent('event_link_shared');
+    setFeedback(deliveryFeedback[outcome]);
     setSending(false);
   }
 
@@ -260,7 +264,7 @@ function ShareEvent({ data, eventPath }: { data: EventShareData; eventPath: stri
           <input id="invite-link" ref={field} type="text" inputMode="url" value={url} readOnly />
         </div>
         <div className="draft-actions">
-          <button type="button" disabled={sending} onClick={() => void send()}>แชร์ไป LINE</button>
+          <button type="button" aria-disabled={sending || undefined} onClick={() => void send()}>แชร์ไป LINE</button>
           <button className="draft-secondary" type="button" onClick={() => void copy()}>คัดลอกลิงก์</button>
           <Link className="home-action" to={eventPath} state={{ homePath: state?.homePath }}>กลับไปหน้านัดหมาย</Link>
         </div>
@@ -273,6 +277,7 @@ function ShareEvent({ data, eventPath }: { data: EventShareData; eventPath: stri
 function PublicationRequest({ view, eventPath, csrfToken, refreshSession }: PublicationRouteProps & { eventPath: string }) {
   const [result, setResult] = useState<PublicationResult>();
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const { state } = useLocation();
 
   useEffect(() => {
@@ -280,7 +285,10 @@ function PublicationRequest({ view, eventPath, csrfToken, refreshSession }: Publ
     void loadPublication(eventPath, view, controller.signal).then((next) => {
       if (controller.signal.aborted) return;
       if (next.kind === 'session') refreshSession();
-      else setResult(next);
+      else {
+        setResult(next);
+        setRetrying(false);
+      }
     });
     return () => controller.abort();
   }, [eventPath, view, refreshSession, attempt]);
@@ -294,9 +302,15 @@ function PublicationRequest({ view, eventPath, csrfToken, refreshSession }: Publ
   return (
     <section className="access-panel">
       <h1>{view === 'preview' ? previewTitle : shareTitle}</h1>
-      <p role="alert">โหลดข้อมูลไม่สำเร็จ กรุณาลองอีกครั้ง</p>
+      {retrying
+        ? <p role="status">กำลังเปิดนัดหมาย</p>
+        : <p role="alert">โหลดข้อมูลไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
       <div className="draft-actions">
-        <button type="button" onClick={() => { setResult(undefined); setAttempt(attempt + 1); }}>ลองอีกครั้ง</button>
+        <button type="button" aria-disabled={retrying || undefined} onClick={() => {
+          if (retrying) return;
+          setRetrying(true);
+          setAttempt((count) => count + 1);
+        }}>ลองอีกครั้ง</button>
         <Link className="home-action" to={eventPath} state={{ homePath: state?.homePath }}>กลับไปหน้านัดหมาย</Link>
       </div>
     </section>

@@ -5,6 +5,11 @@ import { isCanonicalEventPath } from '../shared/return-to.ts';
 import { formatEventTime } from './event-time.ts';
 
 const viewLabels = { created: 'ที่ฉันสร้าง', joined: 'ที่ฉันตอบรับ', past: 'ที่ผ่านมา' };
+const emptyViews = {
+  created: { title: 'ยังไม่มีนัดหมาย', detail: 'สร้างนัดหมายแรกเพื่อเริ่มชวนคนในทีม' },
+  joined: { title: 'ยังไม่มีนัดหมายที่ตอบรับ', detail: 'เปิดลิงก์เชิญและส่งคำตอบ แล้วนัดหมายจะแสดงที่นี่' },
+  past: { title: 'ยังไม่มีนัดหมายที่ผ่านมา', detail: 'นัดหมายที่เสร็จสิ้นหรือยกเลิกแล้วจะแสดงที่นี่' },
+};
 const statusLabels = {
   DRAFT: 'ฉบับร่าง',
   PUBLISHED: 'เปิดรับคำตอบ',
@@ -143,9 +148,9 @@ function HomeEventResults({ view, refreshSession }: { view: EventView; refreshSe
           )}
           {empty && (
             <>
-              <h3 ref={emptyHeading} tabIndex={-1}>ยังไม่มีนัดหมาย</h3>
-              <p>สร้างนัดหมายแรกเพื่อเริ่มชวนคนในทีม</p>
-              <CreateAction />
+              <h3 ref={emptyHeading} tabIndex={-1}>{emptyViews[view].title}</h3>
+              <p>{emptyViews[view].detail}</p>
+              {view === 'created' && <CreateAction />}
             </>
           )}
           {action && (
