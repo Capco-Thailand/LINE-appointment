@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, useLocation } from 'react-router';
 import type { EventStatus } from '../shared/my-events.ts';
 import { isHomePath } from '../shared/return-to.ts';
 import { bangkokDateTime, formatEventTime, readEventSnapshot, utcDateTime, type EventSnapshot } from './event-time.ts';
-
-export const lifecycleStatusLabels: Record<EventStatus, string> = {
-  DRAFT: 'ฉบับร่าง',
-  PUBLISHED: 'เปิดรับคำตอบ',
-  CLOSED: 'ปิดรับคำตอบแล้ว',
-  COMPLETED: 'นัดหมายเสร็จสิ้น',
-  CANCELLED: 'นัดหมายถูกยกเลิก',
-};
 
 const detailFields = ['description', 'eventDateTime', 'locationName', 'locationUrl', 'restaurantContact', 'responseDeadline'] as const;
 
@@ -79,6 +72,7 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
   const [reopenDeadline, setReopenDeadline] = useState('');
   const [clearDeadline, setClearDeadline] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [completionReview, setCompletionReview] = useState<{ unpaidAccountCount: number; revision: number } | null>(null);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [notice, setNotice] = useState<{ message: string } | null>(null);
   const [pending, setPending] = useState<Action | null>(null);
@@ -86,9 +80,12 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
   const status = useRef<HTMLParagraphElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const finishAction = useRef<HTMLButtonElement>(null);
+  const completionWarning = useRef<HTMLParagraphElement>(null);
   const effective = event.effectiveStatus;
   const closed = effective === 'CLOSED';
   const terminal = effective === 'COMPLETED' || effective === 'CANCELLED';
+  const review = completionReview?.revision === event.revision ? completionReview : null;
   const disabled = pending !== null || issue?.reload === true || issue?.sessionChanged === true;
   const currentValues = formValues(event);
   const values = { ...currentValues, ...(closed ? changes : {}) };
@@ -103,6 +100,10 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
     }
   }, [issue, notice]);
 
+  useEffect(() => {
+    if (review) completionWarning.current?.focus();
+  }, [review]);
+
   function showIssue(next: Issue) {
     setNotice(null);
     setIssue(next);
@@ -114,6 +115,7 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
     const { signal } = controller;
     inFlight.current = controller;
     setPending(action);
+    setCompletionReview(null);
     setNotice(null);
     setIssue(null);
     try {
@@ -153,7 +155,10 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
         setNotice({ message: feedback[action] });
         return;
       }
-      if (response.status === 409) {
+      if (action === 'complete' && response.status === 409 && error?.code === 'COMPLETION_CONFIRMATION_REQUIRED'
+        && Number.isSafeInteger(error.unpaidAccountCount) && error.unpaidAccountCount > 0) {
+        setCompletionReview({ unpaidAccountCount: error.unpaidAccountCount, revision: event.revision });
+      } else if (response.status === 409) {
         showIssue({ message: 'ข้อมูลนัดหมายเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดเพื่อตรวจสอบ', reload: true });
       } else if (response.status === 422 && error?.fields && typeof error.fields === 'object') {
         showIssue({ message: 'กรุณาตรวจสอบข้อมูลที่กรอก', fields: error.fields });
@@ -299,10 +304,26 @@ export function EventManagement({ event, eventPath, csrfToken, refreshSession, a
             </fieldset>
           </form>
           <div className="draft-actions">
-            <button className="draft-secondary" type="button" onClick={() => void submit('complete')} disabled={disabled}>
+            <button className="draft-secondary" type="button" ref={finishAction}
+              onClick={() => void submit('complete')} disabled={disabled} aria-expanded={review !== null}>
               ทำเครื่องหมายว่าเสร็จสิ้น
             </button>
           </div>
+          {review && (
+            <div className="draft-form-feedback" role="group" aria-label="ตรวจสอบก่อนให้นัดหมายเสร็จสิ้น">
+              <p className="access-notice" role="alert" tabIndex={-1} ref={completionWarning}>
+                ยังมี {review.unpaidAccountCount} บัญชีที่ยืนยันเข้าร่วมและยังไม่แจ้งว่าจ่าย คุณสามารถยืนยันให้นัดหมายเสร็จสิ้นได้
+              </p>
+              <div className="draft-actions">
+                <button type="button" onClick={() => void submit('complete', { confirmUnpaid: review.unpaidAccountCount })}
+                  disabled={disabled}>ยืนยันให้นัดหมายเสร็จสิ้น</button>
+                <button type="button" className="draft-secondary" disabled={disabled} onClick={() => {
+                  setCompletionReview(null);
+                  finishAction.current?.focus();
+                }}>กลับไปตรวจสอบ</button>
+              </div>
+            </div>
+          )}
         </>
       )}
       {!terminal && (

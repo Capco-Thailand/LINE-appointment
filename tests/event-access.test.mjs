@@ -2468,6 +2468,158 @@ async function rsvpData(reply, status = 200) {
 
 const paymentPath = '/my-payment';
 
+test('P04 completion AC-037 warns with the current unpaid account count inside the write', async (t) => {
+  const { db, owner, guest, outsider, grant, request, save, state, view } = await rsvpFixture(t);
+  const event = events.public;
+  const complete = (actor, body, database) => organizerWrite(request, event, '/complete', actor, body, 'POST', database);
+  assert.equal((await grant(event)).status, 200);
+  await seedR02Menu(db, event, [['p04-meal', 7000]]);
+  const savedGuest = await rsvpData(await save(event, guest, { rsvpStatus: 'GOING', guestCount: 6, expectedRevision: null,
+    foodOrders: [{ menuItemId: 'p04-meal', quantity: 1, notes: 'เก็บประวัติอาหาร' }] }));
+  const savedOwner = await rsvpData(await save(event, owner, { rsvpStatus: 'GOING', guestCount: 4, expectedRevision: null }));
+  await grant(event, outsider);
+  const savedMaybe = await rsvpData(await save(event, outsider, { rsvpStatus: 'MAYBE', guestCount: 0, expectedRevision: null }));
+  const close = await rsvpData(await organizerWrite(request, event, '/close', owner,
+    { expectedRevision: savedMaybe.revision }, 'POST'));
+  const input = { expectedRevision: close.revision };
+  const before = await state(event);
+
+  const warning = await rsvpData(await complete(owner, input), 409);
+  assert.equal(warning.code, 'COMPLETION_CONFIRMATION_REQUIRED');
+  assert.equal(warning.unpaidAccountCount, 2);
+  assert.deepEqual(await state(event), before);
+  assert.equal((await complete({ Origin: origin }, input)).status, 401);
+  assert.equal((await complete(guest, { ...input, confirmUnpaid: 2 })).status, 403);
+  assert.equal((await complete(owner, { ...input, confirmUnpaid: '2' })).status, 400);
+  assert.equal((await rsvpData(await complete(owner, { expectedRevision: savedOwner.revision, confirmUnpaid: 2 }), 409)).code, 'STALE_REVISION');
+
+  let paid;
+  const race = interceptRsvpBatch(db, async () => {
+    paid = await rsvpData(await organizerWrite(request, event, paymentPath, guest, {
+      isPaid: true, paymentRevision: savedGuest.payment.paymentRevision,
+    }));
+  });
+  const revised = await rsvpData(await complete(owner, { ...input, confirmUnpaid: 2 }, race), 409);
+  assert.equal(revised.code, 'COMPLETION_CONFIRMATION_REQUIRED');
+  assert.equal(revised.unpaidAccountCount, 1);
+  const afterReview = await state(event);
+  assert.deepEqual(afterReview.event, before.event);
+  assert.deepEqual(afterReview.orders, before.orders);
+  assert.equal(paid.payment.isPaid, true);
+
+  const finished = await rsvpData(await complete(owner, { ...input, confirmUnpaid: 1 }));
+  assert.deepEqual(pickLifecycle(finished), { effectiveStatus: 'COMPLETED', revision: close.revision + 1 });
+  const terminal = await state(event);
+  assert.deepEqual(terminal.responses, afterReview.responses);
+  assert.deepEqual(terminal.orders, afterReview.orders);
+  assert.equal((await complete(owner, { expectedRevision: finished.revision, confirmUnpaid: 1 })).status, 409);
+  assert.equal((await save(event, guest, { rsvpStatus: 'MAYBE', expectedRevision: savedGuest.expectedRevision })).status, 409);
+  assert.equal((await organizerWrite(request, event, paymentPath, guest, {
+    isPaid: false, paymentRevision: paid.payment.paymentRevision,
+  })).status, 409);
+  const history = await rsvpData(await view(event));
+  assert.equal(history.payment.isPaid, true);
+  assert.equal(history.food.foodOrders[0].notes, 'เก็บประวัติอาหาร');
+  assert.deepEqual(await state(event), terminal);
+});
+
+test('P04 completion AC-037 proceeds directly with disabled tracking, no GOING accounts, or no unpaid accounts', async (t) => {
+  const { db, owner, request, save, state } = await rsvpFixture(t);
+  const [event, other, empty] = [events.public, events.other, events.draft];
+  await rsvpData(await save(event, owner, { rsvpStatus: 'GOING', guestCount: 3, expectedRevision: null }));
+  await rsvpData(await save(other, owner, { rsvpStatus: 'GOING', guestCount: 2, expectedRevision: null }));
+  await db.batch([
+    db.prepare('UPDATE events SET status = ? WHERE id IN (?, ?, ?)').bind('CLOSED', event.id, other.id, empty.id),
+    db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(event.id),
+    db.prepare('UPDATE event_responses SET is_paid = 1 WHERE event_id = ?').bind(other.id),
+  ]);
+  for (const target of [event, other, empty]) {
+    const before = await state(target);
+    const complete = await organizerWrite(request, target, '/complete', owner, { expectedRevision: before.event.revision }, 'POST');
+    assert.deepEqual(pickLifecycle(await rsvpData(complete)), { effectiveStatus: 'COMPLETED', revision: before.event.revision + 1 });
+    assert.deepEqual((await state(target)).responses, before.responses);
+  }
+});
+
+test('P04 summary AC-036 reads fresh whole-event text and filters private data for every role', async (t) => {
+  const { db, owner, guest, outsider, grant, read, save, request } = await rsvpFixture(t);
+  const event = events.public;
+  const summary = (actor, section) => read(event, actor, '/summary?section=' + section);
+  const text = (actor, section) => summary(actor, section).then(rsvpData).then((data) => data.text);
+
+  assert.match(await text(owner, 'event'), /Published fixture/);
+  assert.equal((await summary(undefined, 'event')).status, 401);
+  await assertPrivateNotFound(await summary(guest, 'event'));
+  await assertPrivateNotFound(await summary(outsider, 'bad'));
+  for (const suffix of ['', '?section=bad', '?section=event&section=food']) {
+    const result = await read(event, owner, '/summary' + suffix);
+    assert.equal((await rsvpData(result, 400)).code, 'INVALID_REQUEST');
+  }
+  const emptyPayments = await text(owner, 'payments');
+  assert.match(emptyPayments, /ยังไม่มีบัญชีที่ยืนยันเข้าร่วม/);
+  assert.equal(emptyPayments.includes(event.title), false);
+  assert.equal((await grant(event, guest)).status, 200);
+  assert.equal((await grant(event, outsider)).status, 200);
+
+  await seedR02Menu(db, event, [['p04-rice', 8051], ['p04-free', 0], ['p04-unknown', null]]);
+  await db.batch([
+    db.prepare(`UPDATE events SET restaurant_name = 'ร้านตัวอย่าง', restaurant_contact = 'private contact',
+      payment_instructions = 'private payment instructions', location_name = 'สถานที่ตัวอย่าง',
+      event_datetime = 1799513400000 WHERE id = ?`).bind(event.id),
+    ...[['p04-rice', 'ข้าวผัด'], ['p04-free', 'น้ำเปล่า'], ['p04-unknown', 'ของหวาน']]
+      .map(([id, name]) => db.prepare('UPDATE menu_items SET name = ? WHERE id = ?').bind(name, id)),
+  ]);
+  const guestSaved = await rsvpData(await save(event, guest, {
+    rsvpStatus: 'GOING', guestCount: 3, expectedRevision: null, foodOrders: [
+      { menuItemId: 'p04-rice', quantity: Number.MAX_SAFE_INTEGER, notes: 'private food note' },
+      { menuItemId: 'p04-free', quantity: 1 }, { menuItemId: 'p04-unknown', quantity: 2 },
+    ],
+  }));
+  await rsvpData(await save(event, owner, { rsvpStatus: 'GOING', guestCount: 2, expectedRevision: null }));
+  await db.batch([
+    db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 21)
+      INSERT INTO users (id, line_user_id, display_name, created_at, updated_at)
+      SELECT 'p04-extra-' || n, 'p04-extra-line-' || n, 'Private responder name', 1, 1 FROM numbers`),
+    db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, created_at, updated_at)
+      SELECT id, ?, id, 'MAYBE', 1, 1 FROM users WHERE id LIKE 'p04-extra-%'`).bind(event.id),
+  ]);
+
+  const names = ['event', 'participants', 'food', 'payments'];
+  const exported = await Promise.all(names.map((section) => text(owner, section)));
+  assert.ok(exported[0].includes(event.title));
+  assert.equal(exported[1].includes(event.title), false);
+  assert.equal(exported[3].includes(event.title), false);
+  assert.match(exported[0], /ร้านตัวอย่าง/);
+  assert.match(exported[0], /สถานที่ตัวอย่าง/);
+  assert.match(exported[0], /5 คน จาก 2 บัญชี/);
+  assert.match(exported[1], /5 คน จาก 2 บัญชี/);
+  assert.match(exported[1], /ยังไม่แน่ใจ 21 บัญชี/);
+  assert.match(exported[2], /ข้าวผัด.*฿725169611999197185\.41/);
+  assert.match(exported[2], /น้ำเปล่า.*฿0\.00/);
+  assert.match(exported[2], /ของหวาน.*ยังไม่ระบุราคา/);
+  assert.match(exported[2], /ยอดเฉพาะรายการที่ทราบราคา ฿725169611999197185\.41/);
+  assert.match(exported[3], /แจ้งว่าจ่ายแล้ว 0 จาก 2 บัญชี/);
+  for (const actor of [guest, outsider]) {
+    assert.deepEqual(await Promise.all(names.map((section) => text(actor, section))), exported);
+  }
+  for (const value of ['owner', 'guest', 'Private responder name', 'private food note', 'private contact',
+    'private payment instructions', 'p04-rice', 'p04-extra-', event.id, event.token, users.guest]) {
+    assert.equal(exported.join('\n').includes(value), false, value);
+  }
+
+  await rsvpData(await organizerWrite(request, event, paymentPath, guest, {
+    isPaid: true, paymentRevision: guestSaved.payment.paymentRevision,
+  }));
+  assert.match(await text(guest, 'payments'), /แจ้งว่าจ่ายแล้ว 1 จาก 2 บัญชี/);
+  await db.prepare('UPDATE events SET title = ?, enable_food_ordering = 0, enable_payment_tracking = 0 WHERE id = ?')
+    .bind('สรุปนัดหมายล่าสุด', event.id).run();
+  assert.match(await text(owner, 'event'), /สรุปนัดหมายล่าสุด/);
+  assert.equal(await text(guest, 'food'), null);
+  assert.equal(await text(guest, 'payments'), null);
+  await db.prepare('DELETE FROM event_access WHERE event_id = ? AND user_id = ?').bind(event.id, users.guest).run();
+  await assertPrivateNotFound(await summary(guest, 'participants'));
+});
+
 test('P03 dashboard access AC-018 AC-039 scopes private notes and makes disabled data unavailable', async (t) => {
   const { db, owner, guest, outsider, grant, read, save, request } = await rsvpFixture(t);
   const event = events.public;

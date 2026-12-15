@@ -24,6 +24,8 @@ import { isConfirmationToken, paymentConfirmation, staleConfirmation } from './p
 import { resetPayment } from './event-payment.ts';
 import { duplicateStatements } from './event-duplicate.ts';
 import { dashboardPage, dashboardQueries } from './event-dashboard.ts';
+import { eventSummaryText } from './event-summary.ts';
+import { summarySections } from '../shared/event-dashboard.ts';
 import { draftSnapshot, ownedDraft, previewEvent, publicationFields, publicationLocation, publicationRequirements } from './event-publication.ts';
 
 const shareTokenFormat = /^[A-Za-z0-9_-]{1,256}$/;
@@ -487,6 +489,19 @@ async function readDashboard(c: Context<ApiEnv>) {
   return dashboard ? c.json({ data: dashboard }) : notFound(c);
 }
 
+async function readEventSummary(c: Context<ApiEnv>) {
+  const actorId = c.get('session').user.id;
+  const db = drizzle(c.env.DB);
+  const { event, readOverview } = dashboardQueries(db, c.req.param('id') ?? '', actorId, canReadEvent(db, actorId));
+  const values = c.req.queries('section');
+  const section = values?.length === 1 ? summarySections.find((name) => name === values[0]) : undefined;
+  if (!section) {
+    return await event.get() ? apiError(c, 400, 'INVALID_REQUEST', invalidRequest) : notFound(c);
+  }
+  const overview = await readOverview();
+  return overview ? c.json({ data: { text: eventSummaryText(section, overview) } }) : notFound(c);
+}
+
 async function saveOwnPayment(c: Context<ApiEnv>) {
   const actorId = c.get('session').user.id;
   const db = drizzle(c.env.DB);
@@ -683,6 +698,23 @@ function editDenied(c: Context<ApiEnv>) {
   return apiError(c, 403, 'FORBIDDEN', 'คุณไม่มีสิทธิ์แก้ไขนัดหมายนี้');
 }
 
+function unpaidGoingAccounts(db: DrizzleD1Database) {
+  const count = db.select({ total: sql<number>`count(*)` }).from(eventResponses).where(and(
+    eq(eventResponses.eventId, events.id), eq(eventResponses.rsvpStatus, 'GOING'), eq(eventResponses.isPaid, false),
+  ));
+  return sql<number>`case when ${events.enablePaymentTracking} then (${count}) else 0 end`;
+}
+
+function completionConfirmationRequired(c: Context<ApiEnv>, unpaidAccountCount: number) {
+  return c.json({ error: {
+    code: 'COMPLETION_CONFIRMATION_REQUIRED',
+    message: 'ยังมีบัญชีที่ไม่แจ้งว่าจ่าย กรุณาตรวจสอบก่อนยืนยันให้นัดหมายเสร็จสิ้น',
+    requestId: c.get('requestId'),
+    fields: {},
+    unpaidAccountCount,
+  } }, 409);
+}
+
 function transitionEvent(action: LifecycleAction) {
   return async (c: Context<ApiEnv>) => {
     const actorId = c.get('session').user.id;
@@ -695,16 +727,19 @@ function transitionEvent(action: LifecycleAction) {
     if (!body || !isRevision(body.expectedRevision)) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
     const { expectedRevision, ...changes } = body;
     const keys = Object.keys(changes);
-    if (action === 'reopen' ? keys.length !== 1 || keys[0] !== 'deadline' : keys.length !== 0) {
-      return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
-    }
+    const count = changes.confirmUnpaid;
+    const confirmUnpaid = isRevision(count) && count > 0 ? count : undefined;
+    const validInput = action === 'reopen' ? keys.length === 1 && keys[0] === 'deadline'
+      : keys.length === 0 || (action === 'complete' && keys.length === 1 && confirmUnpaid !== undefined);
+    if (!validInput) return apiError(c, 400, 'INVALID_REQUEST', invalidRequest);
     const deadline = changes.deadline === null ? null : utcDate(changes.deadline);
     if (action === 'reopen' && deadline === undefined) return invalidReopenDeadline(c);
 
     const db = drizzle(c.env.DB);
     const currentSession = currentMutationSession(c, db);
     const rule = lifecycleTransitions[action];
-    const [saved] = await db.update(events).set({
+    const unpaid = unpaidGoingAccounts(db);
+    const write = db.update(events).set({
       status: rule.to,
       responseDeadline: action === 'reopen' ? deadline : undefined,
       completedAt: action === 'complete' ? writeTime : undefined,
@@ -717,11 +752,19 @@ function transitionEvent(action: LifecycleAction) {
       action === 'close' ? openResponsePredicate()
         : action === 'cancel' ? inArray(events.status, rule.from) : effectivelyClosedEvent(),
       typeof deadline === 'number' ? sql`${deadline} > ${writeTime}` : undefined,
+      action === 'complete' ? inArray(unpaid, confirmUnpaid === undefined ? [0] : [0, confirmUnpaid]) : undefined,
     )).returning(accessibleEventColumns);
+
+    // Use the same D1 snapshot for the guarded completion and any refreshed warning count.
+    const completionState = db.select({ ...accessibleEventColumns, unpaidAccountCount: unpaid })
+      .from(events).where(and(eq(events.id, id), canReadEvent(db, actorId)));
+    const [[saved], [review], [session]] = action === 'complete'
+      ? await db.batch([write, completionState, currentSession])
+      : [await write, [], []] as const;
     if (saved) return canonicalEventResponse(c, saved, actorId);
 
-    if (!(await currentSession.get())) return invalidMutationSession(c);
-    const current = await readAccessibleEvent(c.env.DB, id, actorId);
+    if (!(action === 'complete' ? session : await currentSession.get())) return invalidMutationSession(c);
+    const current = action === 'complete' ? review : await readAccessibleEvent(c.env.DB, id, actorId);
     if (!current) return notFound(c);
     if (current.organizerId !== actorId) return editDenied(c);
     if (current.revision !== expectedRevision || current.revision >= Number.MAX_SAFE_INTEGER) return staleOrganizerEdit(c);
@@ -729,6 +772,7 @@ function transitionEvent(action: LifecycleAction) {
     const from: readonly EventStatus[] = rule.from;
     if (!from.includes(effectiveStatus(current.status, current.responseDeadline, now))) return invalidLifecycleTransition(c);
     if (typeof deadline === 'number' && deadline <= now) return invalidReopenDeadline(c);
+    if (review && review.unpaidAccountCount > 0) return completionConfirmationRequired(c, review.unpaidAccountCount);
     return invalidLifecycleTransition(c);
   };
 }
@@ -983,6 +1027,7 @@ export const eventRoutes = new Hono<ApiEnv>()
   })
   .get('/:id/my-response', requireSession, readOwnResponse)
   .get('/:id/dashboard', requireSession, readDashboard)
+  .get('/:id/summary', requireSession, readEventSummary)
   .post('/:id/my-response/preview', requireAuthenticatedMutation, limitEventBody, saveOwnResponse)
   .put('/:id/my-response', requireAuthenticatedMutation, limitConfirmedEventBody(true), saveOwnResponse)
   .patch('/:id/my-payment', requireAuthenticatedMutation, limitEventBody, saveOwnPayment)

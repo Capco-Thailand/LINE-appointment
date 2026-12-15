@@ -136,11 +136,12 @@ test('A04 My Events shows Thai views and the create action', async ({ page, line
   await captureHome(page, info, 'past');
 
   await main.getByRole('link', { name: 'ดูประวัตินัดที่ยกเลิก' }).click();
-  await expect(page).toHaveURL('/events/' + homeEvents.cancelled.id);
+  await expect(page).toHaveURL('/events/' + homeEvents.cancelled.id + '/dashboard');
   await expect(main.getByText('นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น')).toBeVisible();
-  await expect(backHome).toHaveAttribute('href', '/?view=past');
-  await attach(page, info, 'Read-only cancellation from Past');
-  await backHome.click();
+  const backToPast = main.getByRole('link', { name: 'กลับไปที่นัดหมายที่ผ่านมา', exact: true });
+  await expect(backToPast).toHaveAttribute('href', '/?view=past');
+  await attach(page, info, 'Read-only cancellation dashboard from Past');
+  await backToPast.click();
   await expect(page).toHaveURL('/?view=past');
 });
 

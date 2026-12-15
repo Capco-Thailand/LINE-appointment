@@ -5,6 +5,7 @@ import { isEventPreview, isEventShare, readPublicationFields,
 import { canonicalEventPath, isCanonicalEventPath, isInvitationPath } from '../shared/return-to.ts';
 import { UnavailableEvent } from './event-access.tsx';
 import { formatEventTime } from './event-time.ts';
+import { selectCopyText } from './clipboard.ts';
 import { invitationUrl, shareInvitation } from './line-access.ts';
 
 type View = 'preview' | 'share';
@@ -237,8 +238,7 @@ function ShareEvent({ data, eventPath }: { data: EventShareData; eventPath: stri
       await navigator.clipboard.writeText(url);
       setFeedback('คัดลอกลิงก์แล้ว');
     } catch {
-      field.current?.focus();
-      field.current?.select();
+      selectCopyText(field.current);
       setFeedback('เลือกลิงก์แล้ว คัดลอกด้วยเมนูหรือแป้นพิมพ์ได้เลย');
     }
   }
