@@ -142,8 +142,9 @@ test('P05 mobile and focus compares the Thai core flows at 320 and 1280 px', asy
   async function compare(screen: string, mockup: string, section?: string) {
     await reference.goto(new URL('../../design/page/' + mockup, import.meta.url).href);
     const main = page.getByRole('main');
+    const logout = page.getByRole('banner').getByRole('button', { name: 'ออกจากระบบ', exact: true });
     const targets = main.locator('a:visible, button:visible, summary:visible, textarea:visible, select:visible, ' +
-      'input:visible:not([type=radio]):not([type=checkbox]), label:visible:has(input[type=radio],input[type=checkbox])');
+      'input:visible:not([type=radio]):not([type=checkbox]), label:visible:has(input[type=radio],input[type=checkbox])').or(logout);
     for (const width of [320, 1280]) {
       const viewport = { width, height: 800 };
       await page.setViewportSize(viewport);
@@ -167,8 +168,15 @@ test('P05 mobile and focus compares the Thai core flows at 320 and 1280 px', asy
     }
 
     await page.setViewportSize({ width: 320, height: 800 });
-    const enlarged = await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const enlarged = await page.addStyleTag({ content: `
+      html { font-size: 200% !important; }
+      .session-toolbar { letter-spacing: .12em; }
+    ` });
     try {
+      if (screen === 'My Events empty view') {
+        await expect(logout).toBeVisible();
+        await capture(page, info, 'My Events · 320 px · 200% text with wider toolbar spacing');
+      }
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       for (const target of await targets.all()) {
         const box = await target.boundingBox();

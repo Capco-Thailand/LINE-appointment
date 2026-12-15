@@ -90,6 +90,7 @@ The Worker records confirmed mutations after writes commit. View events wait for
 | Repeated preview or share load failures lose the retry control’s focus | Medium, patch. Keep the retry control mounted during the request and announce loading without replacing its action. |
 | Mobile proof jumps to the target and lacks a recorded visual comparison | Low, patch. Use actual Tab navigation for the keyboard assertions and record the observed application and mockup comparison. |
 | FR-004 gives no blocker for general edits while PUBLISHED | Medium, patch the audit. The owner’s general edit route accepts DRAFT and effectively CLOSED events. Record the difference from the PRD matrix for D05. |
+| Linux CI measured 338 px at a 320 px viewport on signed-in Home with 200% text | Medium, patch. The authenticated toolbar forced the brand and logout onto one row. Let the toolbar wrap and check the logout control’s size and bounds under wider text spacing. |
 
 ## Design Notes
 
@@ -107,6 +108,8 @@ Keep feedback near the action and reuse established focus styles. Count a paymen
 - On 2026-12-15, the reviewed P05 working tree based on `7826370f8287749ba7433be36de3c31f0b9940d8` passed `npm run check` with Node 26.7.0 and npm 11.19.0. Lint, strict typecheck, all 96 Node tests and the production build passed. The production client has no test capture destination. Vite reported a 504.37 kB minified client chunk. [Local quality log](../../.wrangler/p05-verification/quality-final.log)
 - `npm run test:routing` passed all 73 scenarios with Playwright 1.65.2 and Chromium 159.0.8154.6. The complete report includes all attachments and passed its ZIP integrity check. SHA-256 `c783dbfb20bd64372a9d9da095849841a16fc5f7905a1074553143565e4370a2`. The linked files are local to this worktree. The PR’s Gathering quality workflow publishes the shared `playwright-report` artifact. [Local browser log](../../.wrangler/p05-verification/routing-final.log) · [Local browser report archive](../../.wrangler/p05-verification/playwright-report-final.zip)
 ### Focused review verification
+
+- The [first GitHub quality run](https://github.com/Capco-Thailand/LINE-appointment/actions/runs/49458191738) exposed the signed-in toolbar overflow on Linux Chromium. Local Chromium reproduced the same nonwrapping behavior with wider toolbar text spacing and measured 355 px before the fix and 320 px after it. The unchanged 200% text check and added logout bounds assertions passed. [Local Red report](../../.wrangler/p05-linux-layout/red/index.html) · [Local Green report](../../.wrangler/p05-linux-layout/green/index.html)
 
 - The public D1 regression test toggled payment manually to unpaid immediately before a headcount-only RSVP batch. The first run recorded a false reset. After the fix, all three analytics API scenarios passed and that interleaving recorded only the manual payment update and the RSVP edit. [Targeted API log](../../.wrangler/p05-review/analytics.log)
 - Six focused Chromium scenarios passed. A dashboard refresh after HTTP 401 and an authorized session refresh retained one view event at the same URL. Keyboard sign-in and consecutive preview and share read failures preserved a reachable retry. The layout scenario uses Tab and asserts which control received focus at both widths. [Targeted Chromium report](../../.wrangler/p05-review/browser/index.html)
