@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { recordProductEvent } from '../../shared/product-analytics.ts';
 import { safeReturnTo } from '../../shared/return-to.ts';
 import { apiError, type ApiEnv } from '../api.ts';
 import { createLineIdentityVerifier } from './line-identity.ts';
@@ -43,6 +44,7 @@ export function lineLogin(verifierForChannel = createLineIdentityVerifier) {
       if (!identity) return apiError(c, 401, 'UNAUTHENTICATED', signInFailed);
 
       const session = await issueSession(c, cookie, identity);
+      recordProductEvent(c.get('productAnalytics'), 'login_success');
       return c.json({ data: { ...session, returnTo: safeReturnTo(returnTo) } });
     },
   );

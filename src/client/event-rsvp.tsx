@@ -78,6 +78,8 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const paymentMessage = useRef<HTMLParagraphElement>(null);
   const confirmationTitle = useRef<HTMLHeadingElement>(null);
   const historyTitle = useRef<HTMLHeadingElement>(null);
+  const retryResponse = useRef<HTMLButtonElement>(null);
+  const recoverResponseFocus = useRef(false);
   const readOnly = useRef<HTMLParagraphElement>(null);
   const focusedControl = useRef<HTMLElement | null>(null);
   const eventUrl = '/api/events/' + encodeURIComponent(eventId);
@@ -141,8 +143,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     else if (feedback?.field === 'guestCount' && countField.current) countField.current.focus();
     else if (feedback?.field === 'rsvpStatus' && firstOption.current) firstOption.current.focus();
     else if (feedback?.foodItemId) document.getElementById(foodQuantityId(feedback.foodItemId))?.focus();
-    else if (feedback) message.current?.focus();
-  }, [confirm, feedback]);
+    else if (feedback && !loadingFailed) {
+      if (recoverResponseFocus.current && document.activeElement === document.body) historyTitle.current?.focus();
+      else if (!recoverResponseFocus.current) message.current?.focus();
+      recoverResponseFocus.current = false;
+    }
+  }, [confirm, feedback, loadingFailed]);
 
   useEffect(() => {
     if (paymentFeedback && paymentFeedback.focus !== false) paymentMessage.current?.focus();
@@ -189,6 +195,8 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   }
 
   async function refresh() {
+    if (busy) return;
+    recoverResponseFocus.current = document.activeElement === retryResponse.current;
     setOperation('response');
     setConfirm(null);
     try {
@@ -197,7 +205,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         setLoadingFailed(false);
         setFeedback(feedback?.confirmedSave
           ? { message: savedMessage, confirmedSave: true }
-          : { message: 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก' });
+          : { message: terminal ? 'โหลดคำตอบล่าสุดแล้ว' : 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก' });
       } else {
         setFeedback(feedback?.confirmedSave
           ? { message: savedMessage + ' แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', confirmedSave: true, reload: true }
@@ -316,8 +324,11 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
   if (!view || !draft) return (
     <div className="rsvp-stack">
-      <p role="status">{loadingFailed ? 'โหลดคำตอบไม่สำเร็จ' : 'กำลังโหลดคำตอบของคุณ'}</p>
-      {loadingFailed && !terminal && <button type="button" disabled={busy} onClick={() => void refresh()}>ลองอีกครั้ง</button>}
+      {busy || !loadingFailed
+        ? <p role="status">กำลังโหลดคำตอบของคุณ</p>
+        : <p className="access-notice" role="alert">{feedback?.message ?? 'โหลดคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง'}</p>}
+      {loadingFailed && <button type="button" ref={retryResponse} aria-disabled={busy || undefined}
+        onClick={() => void refresh()}>ลองอีกครั้ง</button>}
     </div>
   );
 
@@ -386,7 +397,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       </div>
 
       <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-saved">
-        <h2 id="rsvp-saved" ref={historyTitle} tabIndex={terminal ? -1 : undefined}>คำตอบล่าสุดของคุณ</h2>
+        <h2 id="rsvp-saved" ref={historyTitle} tabIndex={-1}>คำตอบล่าสุดของคุณ</h2>
         <p>{response ? rsvpLabels[response.rsvpStatus] + (response.rsvpStatus === 'GOING' ? ' · ' + response.guestCount + ' คน' : '') : 'ยังไม่ได้ตอบรับ'}</p>
         {response?.rsvpStatus === 'GOING' && view.food && <SavedFood food={view.food} />}
         {!hidePayment && view.paymentResetAt && <p className="access-notice" role="status">

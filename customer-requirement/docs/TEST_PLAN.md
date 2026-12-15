@@ -1,6 +1,6 @@
 # Test plan and acceptance traceability
 
-Source PRD v1.1 §18. All tests NOT RUN; no code or environments exist in this kit. Proposed tools: Vitest unit + Workers-compatible integration test harness with actual D1 semantics, Playwright browser E2E; real remote D1 and LINE device UAT before release. SQLite mock alone cannot validate production D1 behavior. Use synthetic fixtures only. Each test logs command, commit, environment, result and evidence in PROGRESS.md; failing or unavailable tests remain explicit blockers.
+This plan specifies verification for [PRD v1.1 §18](../PRD.md#18-acceptance-criteria). Use synthetic fixtures and record the command, commit, environment, result and evidence in [PROGRESS.md](../PROGRESS.md) or the relevant implementation plan. The [MVP functional coverage audit](MVP_COVERAGE.md) links observed evidence and open release checks for FR-001 through FR-030. Verify remote D1 and LINE device behavior on staging before release.
 
 ## Test layers
 Unit: money conversion, unknown-price/signature logic, lifecycle and deadline, guest counting, permission policy, validation, formatting. Integration: Hono HTTP, real local D1 binding, migrations, session and access, mutation guards, cross-event references, privacy, atomic rollback. E2E: mobile Thai flows, login adapter mocks locally, real LIFF login/deep-link/share staging, errors and responsive/accessibility. CI runs fast tests and build on PR; remote D1 races, device tests and recovery drills gated by owner approval.

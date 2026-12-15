@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { Context } from 'hono';
+import { recordProductEvent } from '../shared/product-analytics.ts';
 import type { EventDraft } from '../shared/event-drafts.ts';
 import { canonicalEventPath } from '../shared/return-to.ts';
 import { apiError, type ApiEnv } from './api.ts';
@@ -135,7 +136,10 @@ export async function createEventDraft(c: Context<ApiEnv>) {
   });
   const [draft] = await (key ? insert.onConflictDoNothing({ target: events.id }) : insert)
     .returning(draftResponseColumns);
-  if (draft) return c.json({ data: draftEventView(draft) }, 201);
+  if (draft) {
+    recordProductEvent(c.get('productAnalytics'), 'event_created');
+    return c.json({ data: draftEventView(draft) }, 201);
+  }
   if (!key) throw new Error('Draft insert returned no row');
 
   const prior = await db.select({ ...draftResponseColumns, status: events.status, createRequestHash: events.createRequestHash })

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, ne
 import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { recordProductEvent, type ProductEventName } from '../shared/product-analytics.ts';
 import { apiError, notFound, type ApiEnv } from './api.ts';
 import { requireAuthenticatedMutation, requireSession } from './auth/session.ts';
 import { eventSnapshotHeader, isEventView, type EventCardPage, type EventStatus, type EventView } from '../shared/my-events.ts';
@@ -280,6 +281,7 @@ async function changeEventMenu(c: Context<ApiEnv>) {
       db.delete(mutationGuards).where(guardRow),
     ]);
     if (!item || !saved) throw new Error('Menu batch returned no saved row');
+    if (affectedCount && priceReview?.paidCount) recordProductEvent(c.get('productAnalytics'), 'payment_status_reset');
     return c.json({ data: { item: menuView(item), revision: saved.revision } }, menuId === undefined ? 201 : 200);
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
@@ -517,7 +519,10 @@ async function saveOwnPayment(c: Context<ApiEnv>) {
   const [changed, [row], [activeSession]] = await db.batch([writePayment({ isPaid, paymentRevision }, exists(session)), snapshot(), session]);
   if (!changed.length && !activeSession) return invalidMutationSession(c);
   if (!row) return notFound(c);
-  if (changed.length) return ownResponseResponse(c, row);
+  if (changed.length) {
+    recordProductEvent(c.get('productAnalytics'), 'payment_status_updated');
+    return ownResponseResponse(c, row);
+  }
   if (!canReportPayment(row.status)) return apiError(c, 409, 'PAYMENT_CLOSED', 'นัดหมายนี้แก้ไขสถานะการชำระเงินไม่ได้แล้ว');
   if (!row.enablePaymentTracking) return apiError(c, 403, 'PAYMENT_DISABLED', 'ปิดการติดตามการชำระเงินแล้ว');
   const { own } = row;
@@ -649,6 +654,14 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
   try {
     const [saved] = await queries.write(input, exists(session), row, food);
     if (!saved) throw new Error('RSVP batch returned no saved response');
+    const sink = c.get('productAnalytics');
+    recordProductEvent(sink, row.own ? 'response_updated' : 'rsvp_submitted');
+    if (food.changed || (row.own?.rsvpStatus === 'GOING' && rsvpStatus !== 'GOING' && row.hasOrders)) {
+      recordProductEvent(sink, 'food_order_updated');
+    }
+    if (responsePaymentChanged(row, input, food) && row.own?.isPaid && saved.own?.isPaid === false) {
+      recordProductEvent(sink, 'payment_status_reset');
+    }
     return ownResponseResponse(c, saved);
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
@@ -673,11 +686,11 @@ async function saveOwnResponse(c: Context<ApiEnv>) {
 type LifecycleAction = 'close' | 'reopen' | 'complete' | 'cancel';
 
 const lifecycleTransitions = {
-  close: { from: ['PUBLISHED'], to: 'CLOSED' },
-  reopen: { from: ['CLOSED'], to: 'PUBLISHED' },
-  complete: { from: ['CLOSED'], to: 'COMPLETED' },
-  cancel: { from: ['DRAFT', 'PUBLISHED', 'CLOSED'], to: 'CANCELLED' },
-} as const satisfies Record<LifecycleAction, { from: readonly EventStatus[]; to: EventStatus }>;
+  close: { from: ['PUBLISHED'], to: 'CLOSED', analytics: 'event_closed' },
+  reopen: { from: ['CLOSED'], to: 'PUBLISHED', analytics: 'event_reopened' },
+  complete: { from: ['CLOSED'], to: 'COMPLETED', analytics: 'event_completed' },
+  cancel: { from: ['DRAFT', 'PUBLISHED', 'CLOSED'], to: 'CANCELLED', analytics: undefined },
+} as const satisfies Record<LifecycleAction, { from: readonly EventStatus[]; to: EventStatus; analytics?: ProductEventName }>;
 
 function invalidLifecycleTransition(c: Context<ApiEnv>) {
   return apiError(c, 409, 'INVALID_TRANSITION', 'สถานะนัดหมายเปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลล่าสุด');
@@ -761,7 +774,10 @@ function transitionEvent(action: LifecycleAction) {
     const [[saved], [review], [session]] = action === 'complete'
       ? await db.batch([write, completionState, currentSession])
       : [await write, [], []] as const;
-    if (saved) return canonicalEventResponse(c, saved, actorId);
+    if (saved) {
+      if (rule.analytics) recordProductEvent(c.get('productAnalytics'), rule.analytics);
+      return canonicalEventResponse(c, saved, actorId);
+    }
 
     if (!(action === 'complete' ? session : await currentSession.get())) return invalidMutationSession(c);
     const current = action === 'complete' ? review : await readAccessibleEvent(c.env.DB, id, actorId);
@@ -868,6 +884,7 @@ async function duplicateEvent(c: Context<ApiEnv>) {
     const [, [copy]] = await db.batch(duplicateStatements(db, { id, sourceId, actorId, expectedRevision, requestHash },
       exists(currentSession)));
     if (!copy) throw new Error('Duplicate batch returned no draft');
+    recordProductEvent(c.get('productAnalytics'), 'event_duplicated');
     return c.json({ data: draftEventView(copy) }, 201);
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('CHECK constraint failed: mutation_guards_ok')) throw error;
@@ -910,10 +927,13 @@ async function publishEvent(c: Context<ApiEnv>) {
       exists(currentSession),
       notExists(occupied),
     )).returning(accessibleEventColumns);
-    if (published) return c.json({ data: {
-      event: canonicalEventView(published, actorId),
-      invitationPath: '/e/' + shareToken,
-    } });
+    if (published) {
+      recordProductEvent(c.get('productAnalytics'), 'event_published');
+      return c.json({ data: {
+        event: canonicalEventView(published, actorId),
+        invitationPath: '/e/' + shareToken,
+      } });
+    }
 
     if (!(await currentSession.get())) return invalidMutationSession(c);
     const rows = await draftSnapshot(db, id, actorId);

@@ -14,6 +14,8 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
   const [endingSession, setEndingSession] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const pending = useRef<Promise<LineAccess> | null>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const interactiveSignIn = useRef(false);
 
   useEffect(() => {
     pending.current ??= checkLineAccess();
@@ -26,6 +28,12 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
     });
     return () => { active = false; };
   }, [attempt]);
+
+  useEffect(() => {
+    if (!interactiveSignIn.current || screen.kind === 'loading') return;
+    if (screen.kind === 'failed') retryButton.current?.focus();
+    interactiveSignIn.current = false;
+  }, [screen]);
 
   const refreshSession = useCallback(() => {
     setScreen({ kind: 'loading' });
@@ -60,6 +68,7 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
   }
 
   async function signIn(returnTo: string, renew = false) {
+    interactiveSignIn.current = true;
     setScreen({ kind: 'loading' });
     const result = await startLineSignIn(returnTo, renew);
     if (result) {
@@ -79,6 +88,7 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
       return;
     }
     setScreen({ kind: 'loading' });
+    interactiveSignIn.current = true;
     setAttempt(attempt + 1);
   }
 
@@ -120,7 +130,7 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
                   ? 'หากยังเข้าสู่ระบบไม่ได้ ให้ปิดหน้านี้แล้วเปิดใหม่จาก LINE'
                   : 'หากคุณยกเลิกการอนุญาต หรือการเชื่อมต่อขัดข้อง โปรดลองเข้าสู่ระบบอีกครั้ง'}
               </p>
-              <button type="button" onClick={retrySignIn}>ลองเข้าสู่ระบบอีกครั้ง</button>
+              <button type="button" ref={retryButton} onClick={retrySignIn}>ลองเข้าสู่ระบบอีกครั้ง</button>
             </>
           )}
         </section>
