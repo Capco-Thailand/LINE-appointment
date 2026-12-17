@@ -163,8 +163,8 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
 
   const form = page.getByRole('form', { name: 'ตอบรับนัดหมาย' });
-  const going = form.getByRole('radio', { name: 'เข้าร่วม', exact: true });
-  const count = form.getByRole('spinbutton', { name: 'จำนวนคนรวมตัวคุณ' });
+  const going = form.getByRole('radio', { name: 'ไป', exact: true });
+  const count = form.getByRole('spinbutton', { name: 'จำนวนผู้ติดตาม' });
   const quantity = form.getByRole('spinbutton', { name: /ข้าวผัด/ });
   const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวผัด/ });
   const refresh = card(page).getByRole('button', { name: refreshLabel, exact: true });
@@ -175,9 +175,9 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
     if (pathname.startsWith('/api' + eventPath)) activity.push(request.method() + ' ' + pathname);
   });
 
-  const assertDraft = async (people: string, portions: string, notes: string) => {
+  const assertDraft = async (guests: string, portions: string, notes: string) => {
     await expect(going).toBeChecked();
-    await expect(count).toHaveValue(people);
+    await expect(count).toHaveValue(guests);
     await expect(quantity).toHaveValue(portions);
     await expect(note).toHaveValue(notes);
   };
@@ -213,18 +213,18 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   }
 
   await going.check();
-  await count.fill('2');
+  await count.fill('1');
   await quantity.fill('1');
   await note.fill('ไม่ใส่พริก');
   await failAndRetry('/my-response');
-  await assertDraft('2', '1', 'ไม่ใส่พริก');
+  await assertDraft('1', '1', 'ไม่ใส่พริก');
   await viewLink(page, attendeesLabel).click();
   await expect(page).toHaveURL(attendeesPath);
   await expect(viewLink(page, attendeesLabel)).toHaveAttribute('aria-current', 'page');
   await failAndRetry('/dashboard');
   await page.goBack();
   await expect(page).toHaveURL(eventPath);
-  await assertDraft('2', '1', 'ไม่ใส่พริก');
+  await assertDraft('1', '1', 'ไม่ใส่พริก');
   expect(activity.every((entry) => entry.startsWith('GET '))).toBe(true);
 
   let releaseSave!: () => void;
@@ -248,8 +248,8 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
     await expect(viewLink(page, attendeesLabel)).toHaveAttribute('aria-current', 'page');
     await viewLink(page, responseLabel).click();
     await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
-    await assertDraft('2', '1', 'ไม่ใส่พริก');
-    await count.fill('3');
+    await assertDraft('1', '1', 'ไม่ใส่พริก');
+    await count.fill('2');
     await quantity.fill('2');
     await note.fill('ไม่ใส่กระเทียม');
   } finally {
@@ -259,11 +259,11 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   await page.unroute(responseUrl, pauseSave);
   await expect(saved).toContainText('เข้าร่วม · 2 คน');
   await expect(saved).toContainText('ไม่ใส่พริก');
-  await assertDraft('3', '2', 'ไม่ใส่กระเทียม');
+  await assertDraft('2', '2', 'ไม่ใส่กระเทียม');
   await viewLink(page, attendeesLabel).click();
   await expect(viewLink(page, attendeesLabel)).toHaveAttribute('aria-current', 'page');
   await viewLink(page, responseLabel).click();
-  await assertDraft('3', '2', 'ไม่ใส่กระเทียม');
+  await assertDraft('2', '2', 'ไม่ใส่กระเทียม');
   await info.attach('Newer unsaved response fields after delayed save', { body: await page.screenshot(), contentType: 'image/png' });
 
   await viewLink(page, attendeesLabel).click();
@@ -276,18 +276,18 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   await page.getByRole('button', { name: 'เข้าสู่ระบบอีกครั้ง', exact: true }).click();
   await expect(page).toHaveURL(attendeesPath);
   await viewLink(page, responseLabel).click();
-  await assertDraft('2', '1', 'ไม่ใส่พริก');
+  await assertDraft('1', '1', 'ไม่ใส่พริก');
 
-  await count.fill('4');
+  await count.fill('3');
   await page.reload();
-  await assertDraft('2', '1', 'ไม่ใส่พริก');
-  await count.fill('5');
+  await assertDraft('1', '1', 'ไม่ใส่พริก');
+  await count.fill('4');
   await page.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'ออกจากระบบแล้ว' })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
   await expect(page).toHaveURL(eventPath);
-  await assertDraft('2', '1', 'ไม่ใส่พริก');
+  await assertDraft('1', '1', 'ไม่ใส่พริก');
 
   await db.prepare(`UPDATE events SET status = 'CLOSED', location_name = ?, revision = revision + 1 WHERE id = ?`)
     .bind('จุดนัดพบใหม่', id).run();

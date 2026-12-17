@@ -23,7 +23,8 @@ createRoot(container).render(
               <Route path="/" element={<MyEvents refreshSession={refreshSession} />} />
               <Route path="/events/new" element={<EventDraftForm csrfToken={csrfToken} refreshSession={refreshSession} />} />
               <Route path="/e/:segment" element={<EventAccess route="invitation" csrfToken={csrfToken} refreshSession={refreshSession} />} />
-              <Route path="/events/:segment" element={<EventResponseDraftRoute />}>
+              <Route path="/events/:segment" element={<EventResponseDraftRoute csrfToken={csrfToken}
+                refreshSession={refreshSession} unavailable={<UnavailableEvent />} />}>
                 <Route index element={<EventAccess route="event" csrfToken={csrfToken} refreshSession={refreshSession} />} />
                 <Route path="dashboard" element={<EventAccess route="dashboard" csrfToken={csrfToken} refreshSession={refreshSession} />} />
               </Route>

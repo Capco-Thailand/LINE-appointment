@@ -523,13 +523,85 @@ body {
   min-height: 44px;
   align-items: center;
   gap: .55rem;
+  padding: .45rem .65rem;
+  border: 1px solid #b7c2b9;
+  border-radius: .5rem;
   cursor: pointer;
+}
+
+.rsvp-options {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: .4rem;
+}
+
+.rsvp-options #rsvp-no-seats {
+  flex-basis: 100%;
+}
+
+.rsvp-options label:has(input:checked) {
+  border-color: var(--primary);
+  background: #e2f3e9;
+}
+
+.rsvp-options label:has(input:disabled) {
+  color: #45584c;
+  cursor: default;
 }
 
 .rsvp-options input {
   width: 1.15rem;
   height: 1.15rem;
+  flex: none;
   accent-color: var(--primary);
+}
+
+.rsvp-form {
+  overflow-wrap: anywhere;
+}
+
+.rsvp-form button[type="submit"] {
+  width: 100%;
+}
+
+.rsvp-people-total {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.rsvp-quantity-field {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem 1rem;
+}
+
+.rsvp-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(44px, 1fr) 44px;
+  width: min(100%, calc(88px + 5.3rem));
+  min-width: 0;
+  align-items: center;
+  gap: .4rem;
+}
+
+.rsvp-stepper button {
+  min-width: 44px;
+  padding-inline: .45rem;
+}
+
+.rsvp-stepper .rsvp-count {
+  width: 100%;
+  padding-inline: .4rem;
+  text-align: center;
+  appearance: textfield;
+}
+
+.rsvp-stepper .rsvp-count::-webkit-inner-spin-button,
+.rsvp-stepper .rsvp-count::-webkit-outer-spin-button {
+  appearance: none;
 }
 
 .rsvp-count {
@@ -539,10 +611,6 @@ body {
   border: 1px solid #b7c2b9;
   border-radius: .5rem;
   font-variant-numeric: tabular-nums;
-}
-
-.rsvp-count[readonly] {
-  background: var(--background);
 }
 
 .rsvp-count[aria-invalid="true"] {
@@ -565,6 +633,12 @@ body {
   border: 1px solid #b7c2b9;
   border-radius: .5rem;
   resize: vertical;
+}
+
+.rsvp-order-summary {
+  background: #e2f3e9;
+  border-radius: .5rem;
+  padding: .65rem;
 }
 
 .rsvp-food-history {
@@ -599,8 +673,9 @@ body {
   color: #942f2b;
 }
 
-#rsvp-message:empty {
-  display: none;
+#rsvp-message:has(> :empty),
+.rsvp-live:empty {
+  position: absolute;
 }
 
 .rsvp-stack :focus-visible,
@@ -619,7 +694,8 @@ body {
   background: var(--background);
 }
 
-.rsvp-stack button:disabled {
+.rsvp-stack button:disabled,
+.rsvp-stepper button[aria-disabled='true'] {
   cursor: default;
   opacity: .65;
 }

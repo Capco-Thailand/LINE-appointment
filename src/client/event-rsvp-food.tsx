@@ -1,4 +1,5 @@
-import { foodAmount, type FoodAmount, type OwnResponseView, type ResponseMenuItem } from '../shared/event-response.ts';
+import { quantityNumber, RsvpQuantity } from './rsvp-quantity.tsx';
+import { foodAmount, formatSatang, type FoodAmount, type OwnResponseView, type ResponseMenuItem } from '../shared/event-response.ts';
 
 type ResponseFood = NonNullable<OwnResponseView['food']>;
 
@@ -13,11 +14,15 @@ export function foodLines(food: ResponseFood, edits: ReadonlyMap<string, FoodEdi
   return [...menu.values()].map((item) => {
     const edit = edits.get(item.id);
     const order = saved.get(item.id);
+    const quantity = edit?.quantity ?? String(order?.quantity ?? 0);
+    const value = quantityNumber(quantity);
+    const savedQuantity = order?.quantity ?? 0;
+    const maximum = item.isActive ? Number.MAX_SAFE_INTEGER : savedQuantity;
+    const quantityError = value === null ? 'กรุณาใส่จำนวนเต็มตั้งแต่ 0 ขึ้นไป'
+      : value > maximum ? 'เมนูที่ปิดขายแล้วลดจำนวนหรือนำออกได้เท่านั้น' : undefined;
     return {
-      item,
-      quantity: edit?.quantity ?? String(order?.quantity ?? 0),
+      item, quantity, value, maximum, quantityError, savedQuantity,
       notes: edit?.notes ?? order?.notes ?? '',
-      savedQuantity: order?.quantity ?? 0,
       savedNotes: order?.notes ?? '',
       pendingNoteWithoutOrder: !order && edit?.quantity === undefined && Boolean(edit?.notes),
     };
@@ -25,11 +30,6 @@ export function foodLines(food: ResponseFood, edits: ReadonlyMap<string, FoodEdi
 }
 
 type FoodLine = ReturnType<typeof foodLines>[number];
-
-export function quantityNumber(value: string) {
-  const number = Number(value);
-  return /^[0-9]+$/.test(value) && Number.isSafeInteger(number) ? number : null;
-}
 
 export function foodQuantityId(id: string) {
   return 'rsvp-food-' + encodeURIComponent(id);
@@ -39,12 +39,12 @@ function baht(amount: string) {
   return '฿' + amount;
 }
 
-export function Amount({ amount, live }: { amount: FoodAmount | null; live?: boolean }) {
+export function Amount({ amount }: { amount: FoodAmount | null }) {
   let label: string | undefined;
   if (amount?.totalAmount != null) label = 'ยอดรวม ' + baht(amount.totalAmount);
   else if (amount?.knownSubtotal != null) label = 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' ยังไม่ใช่ยอดทั้งหมด';
   else if (amount) label = 'ยังไม่ระบุราคาอาหารที่เลือก';
-  return <p aria-live={live ? 'polite' : undefined} className={amount?.hasUnknownPrice ? 'rsvp-food-warning' : 'rsvp-food-amount'}>{label}</p>;
+  return <p className={amount?.hasUnknownPrice ? 'rsvp-food-warning' : 'rsvp-food-amount'}>{label}</p>;
 }
 
 export function SavedFood({ food }: { food: ResponseFood }) {
@@ -76,32 +76,31 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
   invalidId?: string;
   onChange: (line: FoodLine, field: 'quantity' | 'notes', value: string) => void;
 }) {
-  const priced = lines.map(({ item, quantity }) => ({ price: item.price, quantity: quantityNumber(quantity) }));
-  const amount = priced.every((line) => line.quantity !== null)
-    ? foodAmount(priced.map(({ price, quantity }) => ({ price, quantity: quantity ?? 0 }))) : null;
+  const selections = lines.flatMap(({ item, notes, value, quantityError }) =>
+    value !== null && value > 0 && !quantityError ? [{ item, notes, quantity: value, price: item.price }] : [],
+  );
+  const amount = foodAmount(selections);
+  const invalid = lines.some(({ quantityError }) => quantityError);
   return (
     <fieldset className="rsvp-stack rsvp-food" disabled={disabled}>
       <legend>รายการอาหาร</legend>
-      {lines.length > 0
-        ? <p className="rsvp-muted">ใส่ 0 เพื่อไม่เลือกเมนูนั้น</p>
-        : <p className="rsvp-muted">ยังไม่มีเมนูอาหารให้เลือก</p>}
+      {lines.length === 0 && <p className="rsvp-muted">ยังไม่มีเมนูอาหารให้เลือก</p>}
       {lines.map((line) => {
-        const { item, quantity, notes, savedQuantity, pendingNoteWithoutOrder } = line;
+        const { item, quantity, value, maximum, quantityError, notes, savedQuantity, pendingNoteWithoutOrder } = line;
         const id = foodQuantityId(item.id);
-        const invalid = invalidId === item.id;
-        const unavailableId = item.isActive ? '' : id + '-unavailable';
+        const unavailableId = item.isActive ? undefined : id + '-unavailable';
         return (
           <div className="rsvp-stack rsvp-food-item" key={item.id}>
-            <label htmlFor={id}>{item.name} · {item.price === null ? 'ยังไม่ระบุราคา' : baht(item.price)}</label>
+            <RsvpQuantity id={id} label={'จำนวน' + item.name + ' · ' + (item.price === null ? 'ยังไม่ระบุราคา' : baht(item.price))}
+              stepLabel={'จำนวน' + item.name} value={quantity} max={maximum}
+              invalid={Boolean(quantityError || invalidId === item.id)}
+              describedBy={[unavailableId, id + '-error', invalidId === item.id ? 'rsvp-message-text' : undefined].filter(Boolean).join(' ')}
+              onChange={(value) => onChange(line, 'quantity', value)} />
             {unavailableId && <p className="rsvp-muted" id={unavailableId}>
               ปิดขายแล้ว · บันทึกไว้ {savedQuantity} รายการ · ลดจำนวนหรือนำออกได้
             </p>}
-            <input className="rsvp-count" id={id} type="number" inputMode="numeric" min={0}
-              max={item.isActive ? Number.MAX_SAFE_INTEGER : savedQuantity} step={1} value={quantity}
-              aria-invalid={invalid || undefined}
-              aria-describedby={[unavailableId, invalid ? 'rsvp-message' : ''].filter(Boolean).join(' ') || undefined}
-              onChange={(event) => onChange(line, 'quantity', event.currentTarget.value)} />
-            {(Number(quantity) > 0 || pendingNoteWithoutOrder) && (
+            <p className="rsvp-error rsvp-live" id={id + '-error'} aria-live="polite">{quantityError}</p>
+            {((value !== null && value > 0) || pendingNoteWithoutOrder) && (
               <>
                 <label htmlFor={id + '-note'}>หมายเหตุสำหรับ{item.name} (ไม่บังคับ)</label>
                 {pendingNoteWithoutOrder && <p className="rsvp-muted" id={id + '-pending-note'}>
@@ -115,10 +114,31 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
           </div>
         );
       })}
-      {lines.some(({ quantity }) => Number(quantity) > 0) && (
+      {lines.some(({ value }) => value !== null && value > 0) && (
         <p className="rsvp-muted" id="rsvp-note-visibility">มีเพียงคุณและผู้จัดนัดหมายที่เห็นหมายเหตุนี้</p>
       )}
-      <Amount amount={amount} live />
+      <section className="rsvp-stack rsvp-order-summary" aria-labelledby="rsvp-order-summary">
+        <h3 id="rsvp-order-summary">สรุปรายการอาหาร</h3>
+        {!invalid && selections.length > 0 && (
+          <ul className="rsvp-food-history">
+            {selections.map(({ item, quantity, notes, price }) => (
+              <li key={item.id}>
+                <p>{item.name} × {quantity} · {price === null ? 'ยังไม่ระบุราคา'
+                  : price === '0.00' ? 'ฟรี ฿0.00'
+                    : baht(formatSatang(BigInt(price.replace('.', '')) * BigInt(quantity)))}</p>
+                {notes.trim() && <p className="rsvp-muted">หมายเหตุ {notes.trim()}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p role="status" aria-atomic="true" className={amount.hasUnknownPrice && !invalid ? 'rsvp-food-warning' : 'rsvp-food-amount'}>
+          {invalid ? 'แก้ไขจำนวนอาหารเพื่อดูยอดรวม'
+            : selections.length === 0 ? 'ยังไม่ได้เลือกอาหาร'
+              : amount.totalAmount !== null ? 'รวมค่าอาหาร ' + baht(amount.totalAmount)
+                : amount.knownSubtotal !== null ? 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' · ยอดยังไม่ครบ'
+                  : 'ยังไม่ระบุราคา'}
+        </p>
+      </section>
     </fieldset>
   );
 }
