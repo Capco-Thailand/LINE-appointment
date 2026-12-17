@@ -71,13 +71,15 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const [view, setView] = useState<OwnResponseView | null>(null);
   const latestResponse = useRef<Extract<ResponseResult, { view: OwnResponseView }> | null>(null);
   const {
-    draftEdits, setDraftEdits, foodEdits, setFoodEdits, saving, savePending, beginSave, endSave,
-    reconcileSavedResponse, detachedSaveFeedback, setDetachedSaveFeedback,
+    draft: { editing, fields: draftEdits, food: foodEdits }, setDraft, saving, savePending, beginSave, endSave,
+    reconcileSavedResponse, detachedSaveFeedback, setDetachedSaveFeedback, recoveryFeedback, setRecoveryFeedback,
     closedByServer, setClosedByServer, recoverSaveAccess,
   } = useEventResponseDraft();
   const active = useRef(false);
   const [headerRefresh, setHeaderRefresh] = useState<'loading' | 'ready' | 'failed' | null>(null);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [localFeedback, setFeedback] = useState<Feedback | null>(null);
+  const feedback: Feedback | null = localFeedback ?? recoveryFeedback;
+  const awaitingSavedSnapshot = Boolean(feedback?.confirmedSave && feedback.reload);
   const [paymentFeedback, setPaymentFeedback] = useState<PaymentFeedback | null>(null);
   const [confirm, setConfirm] = useState<{ input: RsvpInput; payment?: ResponsePreview } | null>(null);
   const [operation, setOperation] = useState<'response' | 'payment' | null>(null);
@@ -89,6 +91,9 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const paymentMessage = useRef<HTMLParagraphElement>(null);
   const confirmationTitle = useRef<HTMLHeadingElement>(null);
   const historyTitle = useRef<HTMLHeadingElement>(null);
+  const editorTitle = useRef<HTMLHeadingElement>(null);
+  const editAction = useRef<HTMLButtonElement>(null);
+  const editFocus = useRef<'editor' | 'summary'>(null);
   const retryResponse = useRef<HTMLButtonElement>(null);
   const recoverResponseFocus = useRef(false);
   const readOnly = useRef<HTMLParagraphElement>(null);
@@ -97,6 +102,8 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const url = eventUrl + '/my-response';
   const open = eventStatus === 'PUBLISHED' && !closedByServer;
   const terminal = eventStatus === 'COMPLETED' || eventStatus === 'CANCELLED';
+  const hasDraft = Object.keys(draftEdits).length > 0 || foodEdits.size > 0;
+  const showEditor = open && !awaitingSavedSnapshot ? !view?.response || editing || savePending : hasDraft;
   const previouslyOpen = useRef(open);
   const baseline = view && fromSaved(view);
   const draft = baseline && {
@@ -115,7 +122,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         : headcount === null ? 'กรุณาใส่จำนวนผู้ติดตามเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป'
           : headcount > maxHeadcount ? 'จำนวนคนเกินที่นั่งหรือจำนวนผู้ติดตามที่กำหนด' : undefined
   ) : undefined;
-  const inputsDisabled = busy || Boolean(confirm);
+  const inputsDisabled = !open || busy || awaitingSavedSnapshot || Boolean(confirm);
   const lines = view?.food ? foodLines(view.food, foodEdits) : [];
   const invalidFood = going && lines.some(({ quantityError }) => quantityError);
   const saveHint = feedback?.reload ? 'ดูข้อมูลล่าสุดก่อนบันทึกอีกครั้ง'
@@ -172,14 +179,16 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       if (!active.current) return false;
       if (accepted === 'accepted') {
         setLoadingFailed(false);
-        setFeedback({ message: savedMessage, confirmedSave: true, focus: false });
-      } else setFeedback({
-        message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true, focus: false,
-      });
+        setFeedback({ message: savedMessage, confirmedSave: true });
+      } else {
+        const next = { message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true } as const;
+        setRecoveryFeedback(next);
+        setFeedback(next);
+      }
       return true;
     };
     return () => { reconcileSavedResponse.current = null; };
-  }, [reconcile, reconcileSavedResponse]);
+  }, [reconcile, reconcileSavedResponse, setRecoveryFeedback]);
 
   useEffect(() => {
     if (view && detachedSaveFeedback) {
@@ -197,24 +206,38 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   }, [url, csrfToken, accept]);
 
   useLayoutEffect(() => {
-    if (previouslyOpen.current && !open && focusedControl.current && !focusedControl.current.isConnected
-      && document.activeElement === document.body) {
-      (readOnly.current ?? historyTitle.current)?.focus();
+    if (!open && editing) setDraft((current) => ({ ...current, editing: false }));
+    if (previouslyOpen.current && !open) {
+      setConfirm(null);
+      const control = focusedControl.current;
+      if (control && (document.activeElement === document.body || (document.activeElement === control && control.matches(':disabled')))) {
+        (editorTitle.current ?? readOnly.current ?? historyTitle.current)?.focus();
+      }
     }
     previouslyOpen.current = open;
-  }, [open]);
+  }, [editing, open, setDraft]);
+
+  useLayoutEffect(() => {
+    const target = editFocus.current === 'editor' ? editorTitle.current
+      : editFocus.current === 'summary' ? editAction.current ?? historyTitle.current : null;
+    if (target) {
+      target.focus();
+      editFocus.current = null;
+    }
+  }, [showEditor]);
 
   useEffect(() => {
+    if (savePending) return;
     if (confirm) confirmationTitle.current?.focus();
-    else if (feedback?.field === 'guestCount' && countField.current && !countField.current.disabled) countField.current.focus();
-    else if (feedback?.field === 'rsvpStatus' && firstOption.current && !firstOption.current.disabled) firstOption.current.focus();
-    else if (feedback?.foodItemId) document.getElementById(foodQuantityId(feedback.foodItemId))?.focus();
-    else if (feedback && feedback.focus !== false && !loadingFailed) {
-      if (recoverResponseFocus.current && document.activeElement === document.body) historyTitle.current?.focus();
+    else if (localFeedback?.field === 'guestCount' && countField.current && !countField.current.disabled) countField.current.focus();
+    else if (localFeedback?.field === 'rsvpStatus' && firstOption.current && !firstOption.current.disabled) firstOption.current.focus();
+    else if (localFeedback?.foodItemId) document.getElementById(foodQuantityId(localFeedback.foodItemId))?.focus();
+    else if (localFeedback && localFeedback.focus !== false && !loadingFailed) {
+      if (recoverResponseFocus.current && document.activeElement === document.body) (historyTitle.current ?? editorTitle.current)?.focus();
       else if (!recoverResponseFocus.current) message.current?.focus();
       recoverResponseFocus.current = false;
     }
-  }, [confirm, feedback, loadingFailed]);
+  }, [confirm, localFeedback, loadingFailed, savePending]);
 
   useEffect(() => {
     if (paymentFeedback && paymentFeedback.focus !== false) paymentMessage.current?.focus();
@@ -265,14 +288,18 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       if (accepted === 'accepted') {
         setLoadingFailed(false);
         setClosedByServer(false);
-        if (fromHeader) setFeedback(feedback?.confirmedSave ? { message: savedMessage, confirmedSave: true, focus: false } : null);
-        else setFeedback(feedback?.confirmedSave
-          ? { message: savedMessage, confirmedSave: true }
-          : { message: terminal ? 'โหลดคำตอบล่าสุดแล้ว' : 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก' });
+        setRecoveryFeedback(null);
+        const review = terminal ? 'โหลดคำตอบล่าสุดแล้ว' : 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก';
+        if (feedback?.confirmedSave) setFeedback({ message: savedMessage, confirmedSave: true, focus: fromHeader ? false : undefined });
+        else setFeedback(!fromHeader || feedback?.reload
+          ? { message: review, focus: fromHeader ? false : undefined }
+          : null);
       } else if (!fromHeader) {
-        setFeedback(feedback?.confirmedSave
-          ? { message: savedMessage + ' แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', confirmedSave: true, reload: true }
-          : { message: 'โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', error: true, reload: true });
+        const next = feedback?.confirmedSave
+          ? { message: savedMessage + ' แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', confirmedSave: true, reload: true } as const
+          : { message: 'โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', error: true, reload: true };
+        if (feedback?.reload) setRecoveryFeedback(next);
+        setFeedback(next);
       }
     } finally {
       setOperation(null);
@@ -282,8 +309,9 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   async function save(input: RsvpInput) {
     if (busy || !beginSave()) return;
     function reportFeedback(next: Feedback) {
+      if (next.reload) setRecoveryFeedback(next);
       if (active.current) setFeedback(next);
-      else setDetachedSaveFeedback(next);
+      else if (!next.reload) setDetachedSaveFeedback(next);
     }
     function reviewAfterReturning() {
       reportFeedback({ message: 'กรุณาตรวจสอบคำตอบและบันทึกอีกครั้งเพื่อยืนยันการเปลี่ยนแปลง' });
@@ -294,14 +322,16 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     try {
       let result = await requestResponse(url, csrfToken, input);
       if ('view' in result) {
-        setDraftEdits((current) => current === draftEdits ? {} : current);
-        if (input.foodOrders || input.rsvpStatus !== 'GOING') {
-          setFoodEdits((current) => current === foodEdits ? new Map() : current);
-        }
+        setDraft((current) => {
+          const fields = current.fields === draftEdits ? {} : current.fields;
+          const food = current.food === foodEdits && (input.foodOrders || input.rsvpStatus !== 'GOING')
+            ? new Map() : current.food;
+          return { fields, food, editing: Object.keys(fields).length > 0 || food.size > 0 };
+        });
         if (active.current) {
           const accepted = await reconcile(result, true);
           if (active.current) {
-            setFeedback(accepted === 'accepted'
+            reportFeedback(accepted === 'accepted'
               ? { message: savedMessage, confirmedSave: true }
               : { message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true });
             return;
@@ -358,7 +388,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft?.status || !view || !open || inputsDisabled || saving.current || feedback?.reload || guestError || invalidFood) return;
+    if (!draft?.status || !view || inputsDisabled || saving.current || feedback?.reload || guestError || invalidFood) return;
     const { status } = draft;
     const guestCount = status === 'GOING' ? headcount : 0;
     if (guestCount === null) return;
@@ -404,9 +434,11 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const { response, summary } = view;
   const hidePayment = paymentFeedback?.availability === 'hidden';
   const payment = hidePayment ? null : view.payment;
+  const showPaymentReset = !hidePayment && view.paymentResetAt;
   const feedbackMessage = (
     <p id="rsvp-message" aria-label="สถานะการบันทึกคำตอบ" ref={message} tabIndex={-1} role={feedback?.error && !savePending ? 'alert' : 'status'}
-      className={feedback?.error && !savePending ? 'rsvp-error' : undefined}>
+      className={feedback?.error && !savePending ? 'rsvp-error'
+        : feedback?.confirmedSave && !feedback.reload && !savePending && !busy ? 'rsvp-confirmed' : undefined}>
       <span id="rsvp-message-text">{savePending ? 'กำลังบันทึกคำตอบ…'
         : operation === 'response' && headerRefresh !== 'loading' ? 'กำลังโหลดคำตอบ…' : feedback?.message}</span>
     </p>
@@ -427,12 +459,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
   function change<Field extends keyof ResponseFields>(field: Field, value: ResponseFields[Field]) {
     const duringSave = saving.current;
-    setDraftEdits((previous) => {
-      const edits = { ...previous };
-      const overridesHeadcountIntent = field === 'status' && previous.additionalGuests !== undefined && value !== 'GOING';
-      if (value === baseline?.[field] && !overridesHeadcountIntent && !duringSave) delete edits[field];
-      else edits[field] = value;
-      return edits;
+    setDraft((previous) => {
+      const fields = { ...previous.fields };
+      const overridesHeadcountIntent = field === 'status' && fields.additionalGuests !== undefined && value !== 'GOING';
+      if (value === baseline?.[field] && !overridesHeadcountIntent && !duringSave) delete fields[field];
+      else fields[field] = value;
+      return { ...previous, fields };
     });
     setConfirm(null);
     if (!feedback?.reload) setFeedback(null);
@@ -440,21 +472,30 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
   function changeFood(line: (typeof lines)[number], field: 'quantity' | 'notes', value: string) {
     const duringSave = saving.current;
-    setFoodEdits((previous) => {
-      const edits = new Map(previous);
+    setDraft((previous) => {
+      const edits = new Map(previous.food);
       const edit = { ...edits.get(line.item.id), item: line.item };
       const saved = field === 'quantity' ? String(line.savedQuantity) : line.savedNotes;
       if (value === saved && !duringSave) delete edit[field];
       else edit[field] = value;
       if (edit.quantity === undefined && edit.notes === undefined) edits.delete(line.item.id);
       else edits.set(line.item.id, edit);
-      return edits;
+      return { ...previous, food: edits };
     });
     if (!feedback?.reload) setFeedback(null);
   }
 
   return (
-    <div className="rsvp-stack">
+    <div className="rsvp-stack"
+      onFocusCapture={(event) => { focusedControl.current = event.target; }}
+      onBlurCapture={(event) => {
+        const target = event.target;
+        queueMicrotask(() => {
+          if (focusedControl.current === target && target.isConnected && document.activeElement !== target) {
+            focusedControl.current = null;
+          }
+        });
+      }}>
       {header}
       <p className="sr-only" role="status" aria-label="สถานะการตอบรับ">
         {!open && !terminal && 'ปิดรับคำตอบแล้ว ดูคำตอบที่บันทึกไว้ได้'}
@@ -468,85 +509,99 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         </p>
       </div>
 
-      <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-saved">
-        <h2 id="rsvp-saved" ref={historyTitle} tabIndex={-1}>คำตอบล่าสุดของคุณ</h2>
-        <p>{response ? rsvpLabels[response.rsvpStatus] + (response.rsvpStatus === 'GOING' ? ' · ' + response.guestCount + ' คน' : '') : 'ยังไม่ได้ตอบรับ'}</p>
-        {response?.rsvpStatus === 'GOING' && view.food && <SavedFood food={view.food} />}
-        {!hidePayment && view.paymentResetAt && <p className="access-notice" role="status">
-          สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย เนื่องจากข้อมูลที่ใช้คำนวณยอดชำระเปลี่ยนไป
+      {!showEditor && (awaitingSavedSnapshot
+        ? <div className="rsvp-stack" role="group" aria-label="โหลดคำตอบที่บันทึกล่าสุด">
+          {feedbackMessage}
+          <div className="draft-actions">{refreshAction}</div>
+        </div>
+        : feedbackMessage)}
+      {!awaitingSavedSnapshot && (!showEditor || !open) && <section className="rsvp-surface rsvp-stack rsvp-saved" aria-labelledby="rsvp-saved">
+        <h2 id="rsvp-saved" ref={historyTitle} tabIndex={-1}>สรุปคำตอบของคุณ</h2>
+        {!open && <p className="access-notice" tabIndex={-1} ref={readOnly}>
+          {terminal ? 'ดูประวัติคำตอบที่บันทึกไว้ได้' : 'ดูคำตอบที่บันทึกไว้ได้'}
         </p>}
-        {response && <p className="rsvp-muted">ส่งครั้งแรก {formatEventTime(response.createdAt)} · แก้ไขล่าสุด {formatEventTime(response.updatedAt)}</p>}
-      </section>
+        {response ? <>
+          <dl className="rsvp-saved-facts">
+            <div><dt>การเข้าร่วม</dt><dd>{rsvpLabels[response.rsvpStatus]}</dd></div>
+            {response.rsvpStatus === 'GOING' && <>
+              <div><dt>ผู้ติดตาม (ไม่รวมคุณ)</dt><dd>{response.guestCount - 1} คน</dd></div>
+              <div><dt>รวมผู้เข้าร่วม</dt><dd>{response.guestCount} คน</dd></div>
+            </>}
+          </dl>
+          {response.rsvpStatus === 'GOING' && view.food && <SavedFood food={view.food} />}
+          <dl className="rsvp-saved-facts rsvp-muted">
+            <div><dt>ส่งครั้งแรก</dt><dd><time dateTime={response.createdAt}>{formatEventTime(response.createdAt)}</time></dd></div>
+            <div><dt>แก้ไขล่าสุด</dt><dd><time dateTime={response.updatedAt}>{formatEventTime(response.updatedAt)}</time></dd></div>
+          </dl>
+          {open && !feedback?.reload && <button className="rsvp-secondary" type="button" ref={editAction} disabled={busy || savePending}
+            onClick={() => {
+              editFocus.current = 'editor';
+              setFeedback(null);
+              setDraft((previous) => ({ ...previous, editing: true }));
+            }}>แก้ไขคำตอบ</button>}
+        </> : <p>ยังไม่ได้ตอบรับ</p>}
+        {!showEditor && feedback?.reload && <div className="draft-actions">{refreshAction}</div>}
+      </section>}
 
-      {terminal ? (savePending || feedback) && <div className="rsvp-stack">
-        {feedbackMessage}
-        {feedback?.reload && <div className="draft-actions">{refreshAction}</div>}
-      </div> : <form className="rsvp-surface rsvp-stack rsvp-form" aria-labelledby="rsvp-title" noValidate onSubmit={submit}
-        onFocusCapture={(event) => { focusedControl.current = event.target; }}
-        onBlurCapture={(event) => {
-          const target = event.target;
-          queueMicrotask(() => {
-            if (focusedControl.current === target && target.isConnected && document.activeElement !== target) {
-              focusedControl.current = null;
-            }
-          });
-        }}>
-        <h2 id="rsvp-title">ตอบรับนัดหมาย</h2>
-        {open ? (
-          <>
-            <fieldset className="rsvp-options" disabled={inputsDisabled}
-              aria-describedby={maxHeadcount === 0 ? 'rsvp-no-seats' : feedback?.field === 'rsvpStatus' ? 'rsvp-message-text' : undefined}>
-              <legend>คุณจะเข้าร่วมหรือไม่</legend>
-              {Object.entries(editableRsvpLabels).map(([status, label]) => (
-                <label key={status}>
-                  <input type="radio" name="rsvp" value={status} ref={status === 'GOING' ? firstOption : undefined}
-                    disabled={status === 'GOING' && maxHeadcount === 0}
-                    checked={draft.status === status} onChange={() => change('status', status as RsvpStatus)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-              {maxHeadcount === 0 && <p className="rsvp-muted" id="rsvp-no-seats">ไม่มีที่นั่งเหลือสำหรับคำตอบของคุณ</p>}
-            </fieldset>
-            {going && (
-              <div className="rsvp-stack">
-                {view.allowAdditionalGuests ? (
-                  <RsvpQuantity id="rsvp-count" label="จำนวนผู้ติดตาม" stepLabel="จำนวนผู้ติดตาม" inputRef={countField}
-                    value={draft.additionalGuests} max={maxAdditionalGuests}
-                    disabled={inputsDisabled || maxHeadcount === 0}
-                    invalid={Boolean(guestError || feedback?.field === 'guestCount')}
-                    describedBy={'rsvp-seats rsvp-guest-error' + (showGuestLimit ? ' rsvp-limit' : '')
-                      + (feedback?.field === 'guestCount' ? ' rsvp-message-text' : '')}
-                    onChange={(value) => change('additionalGuests', value)} />
-                ) : (
-                  <>
-                    <p className="rsvp-muted">นัดหมายนี้รับเฉพาะตัวคุณ</p>
-                    {additionalGuests !== 0 && maxHeadcount > 0 && <div className="draft-actions">
-                      <button className="rsvp-secondary" type="button" disabled={inputsDisabled}
-                        onClick={() => {
-                          change('additionalGuests', '0');
-                          firstOption.current?.focus();
-                        }}>เปลี่ยนเป็นไปคนเดียว</button>
-                    </div>}
-                  </>
-                )}
-                {view.allowAdditionalGuests && showGuestLimit && (
-                  <p className="rsvp-muted" id="rsvp-limit">พาผู้ติดตามได้สูงสุด {maxAdditionalGuests} คน</p>
-                )}
-                {headcount !== null && <p className="rsvp-people-total" role="status">รวม {headcount} คน</p>}
-                <p id="rsvp-guest-error" className="rsvp-error rsvp-live" aria-live="polite">
-                  {maxHeadcount > 0 ? guestError : ''}
-                </p>
-              </div>
+      {showEditor && <form className="rsvp-surface rsvp-stack rsvp-form" aria-labelledby="rsvp-title" noValidate onSubmit={submit}>
+        <h2 id="rsvp-title" ref={editorTitle} tabIndex={-1}>
+          {open ? 'ตอบรับนัดหมาย' : 'ร่างคำตอบที่ยังไม่ได้บันทึก'}
+        </h2>
+        {!open && <p className="access-notice">
+          {terminal ? 'นัดหมายนี้ดูได้อย่างเดียว ร่างนี้ยังไม่ได้บันทึก' : 'ปิดรับคำตอบแล้ว ดูร่างที่ยังไม่ได้บันทึกได้'}
+        </p>}
+        <fieldset className="rsvp-options" disabled={inputsDisabled}
+          aria-describedby={maxHeadcount === 0 ? 'rsvp-no-seats' : feedback?.field === 'rsvpStatus' ? 'rsvp-message-text' : undefined}>
+          <legend>คุณจะเข้าร่วมหรือไม่</legend>
+          {Object.entries(editableRsvpLabels).map(([status, label]) => (
+            <label key={status}>
+              <input type="radio" name="rsvp" value={status} ref={status === 'GOING' ? firstOption : undefined}
+                disabled={status === 'GOING' && maxHeadcount === 0}
+                checked={draft.status === status} onChange={() => change('status', status as RsvpStatus)} />
+              <span>{label}</span>
+            </label>
+          ))}
+          {maxHeadcount === 0 && <p className="rsvp-muted" id="rsvp-no-seats">ไม่มีที่นั่งเหลือสำหรับคำตอบของคุณ</p>}
+        </fieldset>
+        {(going || (!open && draftEdits.additionalGuests !== undefined)) && (
+          <div className="rsvp-stack">
+            {view.allowAdditionalGuests || (!open && draftEdits.additionalGuests !== undefined) ? (
+              <RsvpQuantity id="rsvp-count" label="จำนวนผู้ติดตาม" stepLabel="จำนวนผู้ติดตาม" inputRef={countField}
+                value={draft.additionalGuests} max={maxAdditionalGuests}
+                disabled={inputsDisabled || maxHeadcount === 0}
+                invalid={Boolean(guestError || feedback?.field === 'guestCount')}
+                describedBy={'rsvp-seats rsvp-guest-error' + (showGuestLimit ? ' rsvp-limit' : '')
+                  + (feedback?.field === 'guestCount' ? ' rsvp-message-text' : '')}
+                onChange={(value) => change('additionalGuests', value)} />
+            ) : (
+              <>
+                <p className="rsvp-muted">นัดหมายนี้รับเฉพาะตัวคุณ</p>
+                {open && additionalGuests !== 0 && maxHeadcount > 0 && <div className="draft-actions">
+                  <button className="rsvp-secondary" type="button" disabled={inputsDisabled}
+                    onClick={() => {
+                      change('additionalGuests', '0');
+                      firstOption.current?.focus();
+                    }}>เปลี่ยนเป็นไปคนเดียว</button>
+                </div>}
+              </>
             )}
-            {going && maxHeadcount > 0 && view.food && <FoodFields lines={lines} disabled={busy || Boolean(confirm)}
-              invalidId={feedback?.foodItemId} onChange={changeFood} />}
-            {foodEditsHidden && <p className="rsvp-muted">รายการอาหารที่แก้ไขยังไม่ได้บันทึก คุณบันทึกได้เมื่อเปิดให้สั่งอาหารอีกครั้ง</p>}
-            {draft.status && draft.status !== 'GOING' &&
-              <p className="rsvp-muted">คำตอบนี้จะไม่ถูกนับในยอดคน อาหาร และการชำระเงิน</p>}
-            {draft.status !== 'GOING' && (draftEdits.additionalGuests !== undefined || foodEdits.size > 0) &&
-              <p className="rsvp-muted">ยังมีการแก้ไขจำนวนคนหรือรายการอาหาร เลือกเข้าร่วมเพื่อตรวจสอบ</p>}
-          </>
-        ) : <p className="access-notice" tabIndex={-1} ref={readOnly}>ดูคำตอบที่บันทึกไว้ได้</p>}
+            {view.allowAdditionalGuests && showGuestLimit && (
+              <p className="rsvp-muted" id="rsvp-limit">พาผู้ติดตามได้สูงสุด {maxAdditionalGuests} คน</p>
+            )}
+            {headcount !== null && <p className="rsvp-people-total" role="status">รวม {headcount} คน</p>}
+            <p id="rsvp-guest-error" className="rsvp-error rsvp-live" aria-live="polite">
+              {maxHeadcount > 0 ? guestError : ''}
+            </p>
+          </div>
+        )}
+        {view.food && ((going && maxHeadcount > 0) || (!open && (going || foodEdits.size > 0))) &&
+          <FoodFields lines={lines} disabled={inputsDisabled} readOnlyDraft={!open}
+            invalidId={feedback?.foodItemId} onChange={changeFood} />}
+        {foodEditsHidden && <p className="rsvp-muted">รายการอาหารที่แก้ไขยังไม่ได้บันทึก คุณบันทึกได้เมื่อเปิดให้สั่งอาหารอีกครั้ง</p>}
+        {draft.status && draft.status !== 'GOING' &&
+          <p className="rsvp-muted">คำตอบนี้จะไม่ถูกนับในยอดคน อาหาร และการชำระเงิน</p>}
+        {open && draft.status !== 'GOING' && (draftEdits.additionalGuests !== undefined || foodEdits.size > 0) &&
+          <p className="rsvp-muted">ยังมีการแก้ไขจำนวนคนหรือรายการอาหาร เลือกเข้าร่วมเพื่อตรวจสอบ</p>}
 
         {confirm && open && (
           <div className="access-notice rsvp-stack" role="group" aria-labelledby="rsvp-confirmation">
@@ -581,16 +636,27 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         <div className="draft-actions">
           {open && !confirm && <button type="submit" aria-describedby={savePending ? 'rsvp-message-text' : 'rsvp-save-hint'}
             disabled={inputsDisabled || savePending || Boolean(feedback?.reload || !draft.status || guestError || invalidFood)}>บันทึกคำตอบ</button>}
+          {open && response && !confirm && <button className="rsvp-secondary" type="button" disabled={busy || savePending}
+            onClick={() => {
+              editFocus.current = 'summary';
+              setFeedback(null);
+              setDraft({ editing: false, fields: {}, food: new Map() });
+            }}>ยกเลิกการแก้ไข</button>}
           {(!open || feedback?.reload || foodEditsHidden) && refreshAction}
         </div>
       </form>}
-      {payment ? <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-payment">
+      {!awaitingSavedSnapshot && (payment || showPaymentReset ? <section className="rsvp-surface rsvp-stack" aria-labelledby="rsvp-payment">
         <h2 id="rsvp-payment">สถานะการชำระเงินของคุณ</h2>
-        <p><strong>{payment.isPaid ? 'จ่ายแล้ว' : 'ยังไม่จ่าย'}</strong></p>
-        <p className="rsvp-muted">สถานะนี้มาจากการแจ้งของคุณเอง ระบบไม่ได้รับหรือยืนยันการโอนเงิน</p>
+        {payment && <>
+          <p><strong>{payment.isPaid ? 'จ่ายแล้ว' : 'ยังไม่จ่าย'}</strong></p>
+          <p className="rsvp-muted">สถานะนี้มาจากการแจ้งของคุณเอง ระบบไม่ได้รับหรือยืนยันการโอนเงิน</p>
+        </>}
+        {showPaymentReset && <p className="access-notice" role="status">
+          สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย เนื่องจากข้อมูลที่ใช้คำนวณยอดชำระเปลี่ยนไป
+        </p>}
         {paymentFeedbackMessage}
         <div className="draft-actions">
-          {canReportPayment(eventStatus) && canReportPayment(view.effectiveStatus) && paymentFeedback?.availability !== 'read-only' &&
+          {payment && canReportPayment(eventStatus) && canReportPayment(view.effectiveStatus) && paymentFeedback?.availability !== 'read-only' &&
             <button className="rsvp-secondary" type="button" disabled={busy || savePending || Boolean(confirm) || paymentFeedback?.reload}
               onClick={() => void updatePayment({ isPaid: !payment.isPaid, paymentRevision: payment.paymentRevision })}>
               {payment.isPaid ? 'แจ้งว่ายังไม่จ่าย' : 'แจ้งว่าจ่ายแล้ว'}
@@ -602,7 +668,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
           {paymentFeedbackMessage}
           {paymentRefresh && <div className="draft-actions">{paymentRefresh}</div>}
         </div>
-      )}
+      ))}
     </div>
   );
 }

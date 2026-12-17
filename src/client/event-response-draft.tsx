@@ -14,14 +14,20 @@ export type ResponseSaveFeedback = {
   confirmedSave?: true;
 };
 
+type ResponseDraft = {
+  editing: boolean;
+  fields: Partial<ResponseFields>;
+  food: Map<string, FoodEdit>;
+};
+
 function useResponseDraftState(refreshSession: () => void) {
-  const [draftEdits, setDraftEdits] = useState<Partial<ResponseFields>>({});
-  const [foodEdits, setFoodEdits] = useState(new Map<string, FoodEdit>());
+  const [draft, setDraft] = useState<ResponseDraft>({ editing: false, fields: {}, food: new Map() });
   const saving = useRef(false);
   const [savePending, setSavePending] = useState(false);
   const [closedByServer, setClosedByServer] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const active = useRef(false);
+  const [recoveryFeedback, setRecoveryFeedback] = useState<ResponseSaveFeedback | null>(null);
   const [detachedSaveFeedback, setDetachedSaveFeedback] = useState<ResponseSaveFeedback | null>(null);
   const reconcileSavedResponse = useRef<((view: OwnResponseView, snapshot: EventSnapshot) => Promise<boolean>) | null>(null);
 
@@ -49,8 +55,8 @@ function useResponseDraftState(refreshSession: () => void) {
   }
 
   return {
-    draftEdits, setDraftEdits, foodEdits, setFoodEdits, saving, savePending, beginSave, endSave,
-    reconcileSavedResponse, detachedSaveFeedback, setDetachedSaveFeedback,
+    draft, setDraft, saving, savePending, beginSave, endSave,
+    reconcileSavedResponse, detachedSaveFeedback, setDetachedSaveFeedback, recoveryFeedback, setRecoveryFeedback,
     closedByServer, setClosedByServer, unavailable, recoverSaveAccess,
   };
 }

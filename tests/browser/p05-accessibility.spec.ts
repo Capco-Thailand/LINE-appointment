@@ -101,7 +101,7 @@ test('P05 Thai recovery retries event and history reads in place', async ({ page
   }
   await expect(page.getByRole('alert')).toContainText('โหลดข้อมูลล่าสุดไม่สำเร็จ');
   await retry(page).press('Enter');
-  await expect(page.getByRole('heading', { name: 'คำตอบล่าสุดของคุณ' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'สรุปคำตอบของคุณ' })).toBeFocused();
   await expect(page.getByText('ยังไม่ได้ตอบรับ')).toBeVisible();
   await expect(page.getByRole('button', { name: 'บันทึกคำตอบ', exact: true })).toHaveCount(0);
   expect(documentLoads).toBe(initialDocumentLoads);
@@ -212,7 +212,7 @@ test('P05 mobile and focus compares the Thai core flows at 320 and 1280 px', asy
     await compare('Dashboard', 'dashboard.html');
 
     await page.goto('/e/' + browserEvents.cancelled.token);
-    await expect(page.getByRole('heading', { name: 'คำตอบล่าสุดของคุณ' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'สรุปคำตอบของคุณ' })).toBeVisible();
     await expect(page.getByText('นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น')).toBeVisible();
     await page.goto('/?view=past');
     await expect(page.getByRole('link', { name: 'ดูประวัตินัดที่ยกเลิก' })).toBeVisible();

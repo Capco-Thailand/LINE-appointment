@@ -54,7 +54,7 @@ test('P05 analytics counts visibly loaded routes and only confirmed LINE and cli
   await page.evaluate(() => sessionStorage.setItem('p05-hidden-view', '1'));
   await page.getByRole('button', { name: 'ลองอีกครั้ง' }).click();
   await expect(page.getByRole('heading', { name: event.title })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'คำตอบล่าสุดของคุณ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ตอบรับนัดหมาย' })).toBeVisible();
   expect(calls).toEqual([]);
   await page.evaluate(() => {
     sessionStorage.removeItem('p05-hidden-view');

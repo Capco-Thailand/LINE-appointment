@@ -330,7 +330,7 @@ test('P04 AC-037 AC-038 opens completed and cancelled dashboards from Past with 
   await page.getByRole('link', { name: 'ที่ผ่านมา', exact: true }).click();
   const back = page.getByRole('link', { name: 'กลับไปที่นัดหมายที่ผ่านมา', exact: true });
   for (const [target, state, status, label, answer] of [
-    [homeEvents.completed, 'completed', completed, 'ดูประวัตินัดหมาย', 'เข้าร่วม · 4 คน'],
+    [homeEvents.completed, 'completed', completed, 'ดูประวัตินัดหมาย', 'รวมผู้เข้าร่วม4 คน'],
     [homeEvents.cancelled, 'cancelled', 'นัดหมายถูกยกเลิก', 'ดูประวัตินัดที่ยกเลิก', 'ยังไม่แน่ใจ'],
   ] as const) {
     const path = '/events/' + target.id;
@@ -364,7 +364,7 @@ test('P04 AC-037 AC-038 opens completed and cancelled dashboards from Past with 
 
     await page.getByRole('link', { name: 'คำตอบของคุณ', exact: true }).click();
     await expect(page).toHaveURL(path);
-    await expect(page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' })).toContainText(answer);
+    await expect(page.getByRole('region', { name: 'สรุปคำตอบของคุณ' })).toContainText(answer);
     if (state === 'completed') {
       await expect(page.getByText(/หวานน้อย/)).toBeVisible();
       await expect(page.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' }).getByText('จ่ายแล้ว', { exact: true })).toBeVisible();
