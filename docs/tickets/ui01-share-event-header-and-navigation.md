@@ -4,13 +4,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#72](https://github.com/Capco-Thailand/LINE-appointment/issues/72)
 
 **Product context:** [PRD v1.1](../../customer-requirement/PRD.md#88-rsvp-management)
 
 **Risk:** Medium. Shared navigation and refresh affect both RSVP views and can interrupt a pending response.
 
-**State:** UX handoff approved. Ticket/UX PR pending.
+**State:** Not Started
 
 ## Summary and objective
 
@@ -47,7 +47,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-The requester approved the backlog and four mockups as visual references on 2026-12-17, then approved the UI01 UX handoff. Retain the current theme and brand, preserve unsaved edits in memory when switching between the same event’s views, and place the privacy disclosure below the content once D03 approves copy. [UI01 design](../../design/DESIGN.md#ui01-event-header-and-navigation) · [UI01 experience](../../design/EXPERIENCE.md#ui01-shared-event-header)
+The requester approved the backlog and four mockups as visual references on 2026-12-17, then approved the UI01 UX handoff. The requirements and handoff merged in [PR #71](https://github.com/Capco-Thailand/LINE-appointment/pull/71). Retain the current theme and brand, preserve unsaved edits in memory when switching between the same event’s views, and place the privacy disclosure below the content once D03 approves copy. [UI01 design](../../design/DESIGN.md#ui01-event-header-and-navigation) · [UI01 experience](../../design/EXPERIENCE.md#ui01-shared-event-header)
 
 The requester authorized the UI01 ticket/UX PR to proceed with the POD 4 startup failure unresolved. [Policy run](https://github.com/Capco-Thailand/LINE-appointment/actions/runs/49459588655)
 
