@@ -4,9 +4,9 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#80](https://github.com/Capco-Thailand/LINE-appointment/issues/80)
 
-**Product context:** [PRD v1.1, response management](../../customer-requirement/PRD.md#812-response-management) · [RSVP UI backlog](../RSVP_UI_BACKLOG.md#ui03--show-the-saved-response-and-let-participants-edit-it)
+**Product context:** [PRD v1.1, response management](../../customer-requirement/PRD.md#812-response-management) · [Approved UI03 handoff](https://github.com/Capco-Thailand/LINE-appointment/pull/79)
 
 **Risk:** Medium. A saved-state layout can misrepresent a pending or rejected write and obscure recovery.
 
@@ -47,7 +47,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-The requester approved the backlog and mockup references on 2026-12-17. UI02 is merged and verified on staging. Review the refreshed UI03 handoff before implementation. It extends the supplied saved-response mockup to cover failed and stale saves, deadline closure, closed-event payment and terminal history. The Gathering theme, UI01 event header and navigation, and UI02 form remain the project baseline. [Backlog decisions](../RSVP_UI_BACKLOG.md#design-decisions-before-implementation)
+The requester approved the backlog and mockup references on 2026-12-17. UI02 is merged and verified on staging. The requester approved the refreshed UI03 handoff on 2026-12-17. It extends the supplied saved-response mockup to cover failed and stale saves, deadline closure, closed-event payment and terminal history. The Gathering theme, UI01 event header and navigation, and UI02 form remain the project baseline.
 
 ## UX handoff references
 
