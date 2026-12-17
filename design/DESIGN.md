@@ -69,3 +69,18 @@ Chromium 159 checked 14 synthetic preview scenarios and a later-page match at 32
 Chromium loaded all six pages at 320 px and 1280 px. At both widths, the checks found no horizontal overflow, visible keyboard focus on each page, and 44 px targets for the measured buttons, form controls and action links. JavaScript parsed cleanly. The browser also exercised Home tabs, the cancelled-history link, dashboard payments, and the organizer publish, duplicate, reopen and price-warning flows.
 
 Measured theme contrast was ink/surface 15.92:1, muted/canvas 6.66:1, surface/accent 7.16:1, focus/surface 6.55:1, success-ink/success-bg 7.53:1, warning-ink/warning-bg 7.33:1, danger-ink/danger-bg 6.80:1. The review also checked Thai labels, responsive layout, status feedback and accessible navigation against the customer UX proposal and UI/UX Pro Max guidance. Real LINE, server enforcement and device testing remain implementation checks. [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
+
+## UI05 RSVP visual design
+
+Use the four supplied exports together as the visual reference. The pale green 64 px header, white rounded cards, neutral canvas, and green active-tab underline repeat across the response and attendees views. Use IBM Plex Sans Thai for text. Use the supplied refresh glyph, calendar, receipt and response icons where their meaning matches the screen. Action status always has text or an accessible name. Keep the choice controls labeled and keyboard operable. [Supplied exports](../docs/new-ui-desin) · [Prototype review](page/index.html#ui05-preview) · [Font source](https://github.com/google/fonts/tree/665a7e1f02a52969aff8b66b4962c1bd5603eb71/ofl/ibmplexsansthai) · [Font license](assets/ui05/OFL.txt)
+
+UI05 uses the approved `มาจอย` wordmark and the 32 px mascot extracted from the supplied HTML on the signed-in RSVP and attendee views. The Gathering preview shows the previous wordmark for comparison. [Reference header preview](page/rsvp-form.html?appearance=ui05) · [Gathering header preview](page/rsvp-form.html?appearance=ui05&brand=gathering)
+
+| State | Visual treatment |
+| --- | --- |
+| Unanswered | Attendance choices lead the form. A read-only empty food summary and disabled full-width action communicate what is needed next. |
+| Editing | Give the selected choice a green outline and pale green fill. Keep counts with their steppers, place notes below the matching dish, and align amounts in the inset order summary. |
+| Submitted | Place the pale green confirmation above the saved details. Keep labeled attendance and headcount, food lines with the total, and a full-width edit action. Keep payment in its existing region. |
+| Attendees | Place the three totals above round filter controls, with a pale green people total. Give names and avatar or initials priority and keep the authorized details available beneath each participant. |
+
+Chromium checked all four synthetic states at 320, 360 and 1280 px and at 320 px with 200% text. Measured actions met 44 px and the previews had visible keyboard focus and no horizontal overflow. The checks exercised attendance selection, the editing and saved amounts, dashboard counts and filtering, and navigation back to the response. Live browser regressions and staging screenshot comparisons are implementation acceptance checks.

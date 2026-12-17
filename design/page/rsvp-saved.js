@@ -16,9 +16,10 @@ const answer = form.elements.answer;
 const prices = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const statusLabel = { open: 'เปิดรับคำตอบ', closed: 'ปิดรับคำตอบ', completed: 'นัดหมายเสร็จสิ้น', cancelled: 'ยกเลิกนัดหมาย' };
 const answerLabel = { going: 'ไป', maybe: 'ยังไม่แน่ใจ', no: 'ไม่ไป' };
+const referenceAppearance = new URLSearchParams(location.search).get('appearance') === 'ui05';
 const sampleOrders = [
   { name: 'ข้าวผัด', price: 6000, quantity: 1, note: 'ไม่ใส่พริก' },
-  { name: 'กะเพราไก่ผัดพริกแห้งพร้อมข้าวหอมมะลิและไข่ดาวกรอบ', price: 7500, quantity: 1, note: 'เผ็ดน้อย' },
+  { name: referenceAppearance ? 'กะเพราไก่' : 'กะเพราไก่ผัดพริกแห้งพร้อมข้าวหอมมะลิและไข่ดาวกรอบ', price: 7500, quantity: 1, note: 'เผ็ดน้อย' },
 ];
 
 let saved;
@@ -66,10 +67,18 @@ function renderSaved() {
     if (item.note) appendText(row, 'p', 'หมายเหตุ: ' + item.note, 'saved-order-note');
     orders.append(row);
   }
-  byId('saved-amount').textContent = saved.orders.length === 0 ? 'ยังไม่ได้เลือกอาหาร'
+  const amount = byId('saved-amount');
+  amount.classList.remove('fidelity-order-line');
+  amount.textContent = saved.orders.length === 0 ? 'ยังไม่ได้เลือกอาหาร'
     : known.length === 0 ? 'ยังไม่ระบุราคา'
       : known.length < saved.orders.length ? 'ยอดเฉพาะรายการที่ทราบราคา ' + subtotal
         : 'รวมค่าอาหาร ' + subtotal;
+  if (referenceAppearance && known.length && known.length === saved.orders.length) {
+    amount.classList.add('fidelity-order-line');
+    amount.replaceChildren();
+    appendText(amount, 'span', 'รวมค่าอาหาร');
+    appendText(amount, 'span', subtotal);
+  }
   byId('payment').hidden = !going || saved.orders.length === 0;
   const report = byId('report-payment');
   report.hidden = eventState === 'completed' || eventState === 'cancelled';
