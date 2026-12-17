@@ -4,7 +4,7 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#84](https://github.com/Capco-Thailand/LINE-appointment/issues/84)
 
 **Product context:** [PRD v1.1, participant dashboard](../../customer-requirement/PRD.md#102-participant-dashboard) · [Dashboard experience](../../design/EXPERIENCE.md#ui04-attendance-filters-and-navigation)
 
@@ -47,7 +47,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-The requester approved the backlog and mockup references on 2026-12-17. The refreshed handoff for review adds `ยังไม่แน่ใจ` to the supplied filter set and uses the current aggregate counts and cursor contract. It covers multiple pages, empty results, failed reads, and read-only history. The existing Gathering theme and UI01 event navigation apply.
+The requester approved the backlog and mockup references on 2026-12-17. The requester approved the [refreshed UI04 handoff](https://github.com/Capco-Thailand/LINE-appointment/pull/83) on 2026-12-17. It adds `ยังไม่แน่ใจ` to the supplied filter set and uses the current aggregate counts and cursor contract. It covers multiple pages, empty results, failed reads, and read-only history. The existing Gathering theme and UI01 event navigation apply.
 
 ## UX handoff references
 
