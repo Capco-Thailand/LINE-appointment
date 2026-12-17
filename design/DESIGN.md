@@ -56,6 +56,14 @@ Use the existing Thai font stack and semantic colors. Let long labels, notes and
 
 Chromium 159 verified 15 preview scenarios and the editor at 320 px, 1280 px, and 320 px with 200% text. Checked horizontal fit, 44 px action targets, visible focus, success and failure feedback, stale refresh, draft retention, order-removal confirmation, closed-event payment and read-only history. The desktop and mobile captures show the supplied summary and edit hierarchy with Gathering typography, saved times and the existing payment region. These results cover the synthetic preview.
 
+## UI04 attendance dashboard
+
+Use the supplied attendee hierarchy within the UI01 event status, facts, and navigation. Put the event totals above the filters, with total people emphasized in green. Place compact name and status rows under the filters. The name carries the most visual weight in each row. Use the permitted profile photo or initials, show the additional guest count for GOING, and keep the response time and permitted food details one action away. Keep food and payment summaries and copy actions reachable in the existing dashboard sections.
+
+Wrap filter buttons and all Thai content at narrow widths. Let the totals reflow as text grows. Use a visible selected treatment plus `aria-pressed`, a visible keyboard outline and 44 px targets. Announce loading and retry near the affected controls. [Interactive attendee preview](page/rsvp-attendees.html) · [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
+
+Chromium 159 checked 14 synthetic preview scenarios and a later-page match at 320 px, 1280 px, and 320 px with 200% text. All measured actions met 44 px and focused filters had a visible outline. The preview exercises the three totals, all four filters, later-page navigation and retry, refresh, permitted details, copy, and terminal history. The implementation will verify live pagination, access, and note filtering through the application and API.
+
 ## Prototype verification
 
 Chromium loaded all six pages at 320 px and 1280 px. At both widths, the checks found no horizontal overflow, visible keyboard focus on each page, and 44 px targets for the measured buttons, form controls and action links. JavaScript parsed cleanly. The browser also exercised Home tabs, the cancelled-history link, dashboard payments, and the organizer publish, duplicate, reopen and price-warning flows.

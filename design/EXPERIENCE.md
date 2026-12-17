@@ -67,6 +67,16 @@ The preview uses synthetic data. [Unanswered](page/rsvp-form.html) · [Editing](
 
 [Saved response](page/rsvp-saved.html) · [Confirmed](page/rsvp-saved.html?scenario=confirmed) · [Partial price](page/rsvp-saved.html?scenario=partial) · [Stale edit](page/rsvp-saved.html?scenario=stale) · [Failed save](page/rsvp-saved.html?scenario=failed) · [Deadline during editing](page/rsvp-saved.html?scenario=deadline) · [Closed and eligible payment](page/rsvp-saved.html?scenario=closed) · [Completed](page/rsvp-saved.html?scenario=completed) · [Cancelled](page/rsvp-saved.html?scenario=cancelled) · [Payment reset](page/rsvp-saved.html?scenario=reset)
 
+## UI04 attendance filters and navigation
+
+- Show whole-event going accounts, additional guests and people. Two going responses with headcounts one and two give 2 accounts, 1 guest and 3 people. MAYBE and NOT_GOING contribute zero to those totals. Use the dashboard aggregate fields and exact arithmetic.
+- Filters cover all responses, GOING, MAYBE and NOT_GOING. Use the existing whole-event account counts for their labels. When a filter is selected, start at the first participant cursor. Skip pages without matches while loading the first or next matching page. Keep a usable previous control for already visited matching pages. Zero matches show a Thai empty state. When the final cursor has been inspected, there are no more results to load.
+- Keep the selected filter on refresh and restart cursor navigation from the first page. Loading and recoverable failure preserve the latest available results for the current filter. Expose retry at the failed operation. Ignore abandoned requests when the filter, event or access changes.
+- Show the permitted photo or initials, name, status and additional guests for GOING. Keep the response time and available orders reachable. Only the server-authorized response owner or organizer can see private order notes. Copy actions use the existing whole-event summaries and exclude private notes. The `ผู้จัด` badge is deferred pending a trusted per-row field.
+- The dashboard is available before RSVP and in permitted terminal history. Keep original access and session handling, unactionable unavailable screens, read-only history, and the existing food and payment sections. A participant filter applies to the participant list only.
+
+[Attendee reference](page/rsvp-attendees.html) · [Later-page matches](page/rsvp-attendees.html?scenario=multipage) · [No responses](page/rsvp-attendees.html?scenario=empty) · [Refresh failure](page/rsvp-attendees.html?scenario=refresh-error) · [Page retry](page/rsvp-attendees.html?scenario=page-error) · [Before responding](page/rsvp-attendees.html?scenario=unanswered) · [Unavailable](page/rsvp-attendees.html?scenario=unavailable) · [Read-only history](page/rsvp-attendees.html?scenario=completed)
+
 ## Decisions awaiting review
 
 The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.
