@@ -3,8 +3,8 @@ import { browserAuthDatabase, test } from '../support/browser-auth';
 
 test.use({ authDb: browserAuthDatabase });
 
-const dashboardName = 'สรุปนัดหมาย';
-const refreshName = 'อัปเดตข้อมูล';
+const dashboardName = 'ใครไปบ้าง';
+const refreshName = 'ดูข้อมูลล่าสุด';
 const organizerId = '00000000-0000-4000-8000-000000000201';
 const signIn = (page: Page) => page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
 const summaryButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -179,7 +179,7 @@ test('P03 browser dashboard AC-029 AC-039 announces loading, empty states and pa
   await signIn(page);
   await page.getByRole('link', { name: dashboardName, exact: true }).click();
   try {
-    await expect(page.getByRole('status')).toContainText('กำลังอัปเดตข้อมูลสรุป');
+    await expect(page.getByRole('status').filter({ hasText: 'กำลังอัปเดตข้อมูลสรุป' })).toBeVisible();
     await expect(summaryButton(page, refreshName)).toHaveAttribute('aria-disabled', 'true');
   } finally {
     allowDashboard?.();
@@ -285,7 +285,9 @@ test('P04 AC-036 copies a fresh private summary, preserves manual selection, and
   await copy('นัดหมาย').click();
   await expect.poll(clipboard).toContain('นัดกินข้าวฉบับล่าสุด');
   await expect(page.getByText('คัดลอกสรุปแล้ว', { exact: true })).toBeVisible();
-  await expect(page.getByText('นัดกินข้าวตัวอย่าง · ร้านบ้านใบชา')).toBeVisible();
+  const eventCard = page.getByRole('region', { name: 'นัดกินข้าวตัวอย่าง', exact: true });
+  await expect(eventCard.getByRole('heading', { name: 'นัดกินข้าวตัวอย่าง' })).toBeVisible();
+  await expect(eventCard.getByText('ร้านบ้านใบชา', { exact: true })).toBeVisible();
 
   await copy('ผู้เข้าร่วม').click();
   await expect.poll(clipboard).toContain('4 คน จาก 1 บัญชี');

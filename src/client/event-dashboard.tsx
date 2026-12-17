@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, useLocation } from 'react-router';
 import type { EventDashboard, SummarySection } from '../shared/event-dashboard.ts';
 import { rsvpLabels } from '../shared/event-response.ts';
-import { canonicalEventPath, isHomePath } from '../shared/return-to.ts';
+import { canonicalEventPath } from '../shared/return-to.ts';
+import {
+  EventHeader, EventRefresh, EventRefreshFeedback, EventViewNavigation, eventHomePath, isEventHistory,
+} from './event-header.tsx';
 import { formatEventTime } from './event-time.ts';
 import { recordBrowserProductEvent, useVisibleProductEvent } from './product-analytics.ts';
 import { selectCopyText } from './clipboard.ts';
@@ -158,7 +160,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
 }) {
   const { state: locationState } = useLocation();
   const eventPath = canonicalEventPath(eventId);
-  const [request, setRequest] = useState<Cursors>([null]);
+  const [request, setRequest] = useState<Cursors | null>(null);
   const [dashboard, setDashboard] = useState<DashboardState>({ page: null, cursors: [null], status: 'loading' });
   const [tab, setTab] = useState<DashboardTab>('participants');
   const { page, cursors, status } = dashboard;
@@ -181,7 +183,8 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    const cursor = request.at(-1);
+    const requestedCursors = request ?? [null];
+    const cursor = requestedCursors.at(-1);
     const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
     async function read() {
       try {
@@ -189,7 +192,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
           signal: controller.signal, cache: 'no-store', redirect: 'error',
         });
         if (controller.signal.aborted) return;
-        if (response.status === 401 || response.status === 404) {
+        if (response.status === 401 || response.status === 403 || response.status === 404) {
           setDashboard({ page: null, cursors: [null], status: 'unavailable' });
           if (response.status === 401) refreshSession();
           return;
@@ -202,9 +205,9 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
         }
         if (!data.food) recoverSectionFocus('food');
         if (!data.payments) recoverSectionFocus('payments');
-        setDashboard({ page: data, cursors: request, status: 'ready' });
+        setDashboard({ page: data, cursors: requestedCursors, status: 'ready' });
         setTab((current) => (current === 'food' && !data.food) || (current === 'payments' && !data.payments) ? 'participants' : current);
-        setAnnouncement(request.length > 1 ? `โหลดคำตอบหน้า ${request.length} แล้ว` : 'อัปเดตข้อมูลแล้ว');
+        if (request) setAnnouncement(request.length > 1 ? `โหลดคำตอบหน้า ${request.length} แล้ว` : 'อัปเดตข้อมูลแล้ว');
       } catch {
         if (!controller.signal.aborted) setDashboard((current) => ({ ...current, status: 'failed' }));
       }
@@ -278,32 +281,29 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
   const previous = cursors.length > 1;
   const next = page?.participants.nextCursor;
   const busy = status === 'loading';
-  const terminal = page?.effectiveStatus === 'COMPLETED' || page?.effectiveStatus === 'CANCELLED';
-  const homePath = isHomePath(locationState?.homePath) ? locationState.homePath : terminal ? '/?view=past' : '/';
+  const terminal = isEventHistory(page?.effectiveStatus);
+  const homePath = eventHomePath(locationState?.homePath, page?.effectiveStatus);
+  const refresh = {
+    onRefresh: () => load([null]),
+    disabled: busy,
+    announcement: busy ? 'กำลังอัปเดตข้อมูลสรุป…' : announcement,
+    error: status === 'failed' ? 'อัปเดตข้อมูลสรุปไม่สำเร็จ ลองกดดูข้อมูลล่าสุดอีกครั้ง' : undefined,
+  };
 
   return (
     <div className="dashboard-stack">
-      <header className="dashboard-stack">
-        <nav className="dashboard-actions dashboard-navigation" aria-label="เมนูนัดหมาย">
-          <Link to={homePath}>{homePath === '/?view=past' ? 'กลับไปที่นัดหมายที่ผ่านมา' : 'หน้าหลัก'}</Link>
-          <Link to={eventPath} state={{ homePath }}>คำตอบของคุณ</Link>
-          {page?.viewerRole === 'organizer' && !terminal && <Link to={eventPath + '/manage'} state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}
-        </nav>
-        <h1>สรุปนัดหมาย</h1>
-        {page && (
-          <>
-            <p>{page.title}{page.restaurantName && ` · ${page.restaurantName}`}</p>
-            <p className="dashboard-muted">
-              {page.eventDateTime && <><DashboardTime value={page.eventDateTime} /> · </>}
-              {page.locationName && <>{page.locationName} · </>}
-              {lifecycleStatusLabels[page.effectiveStatus]}
-            </p>
-            {page.responseDeadline && <p className="dashboard-muted">ตอบภายใน <DashboardTime value={page.responseDeadline} /></p>}
-            {page.effectiveStatus === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
-            {page.effectiveStatus === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
-          </>
-        )}
-      </header>
+      {page ? (
+        <>
+          <EventHeader facts={page} refresh={refresh} />
+          <EventViewNavigation eventPath={eventPath} homePath={homePath} view="attendees" />
+        </>
+      ) : <section className="dashboard-panel dashboard-stack">
+        <div className="dashboard-actions">
+          <EventRefresh {...refresh} />
+          <Link className="home-action" to={eventPath} state={{ homePath }}>คำตอบของคุณ</Link>
+        </div>
+        <EventRefreshFeedback {...refresh} />
+      </section>}
       <section className="dashboard-panel dashboard-stack" aria-labelledby="dashboard-overview">
         <h2 id="dashboard-overview">ภาพรวม</h2>
         {page && (
@@ -314,12 +314,7 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
             <p className="dashboard-muted">ข้อมูลล่าสุด <DashboardTime value={page.snapshotAt} /></p>
           </>
         )}
-        <div className="dashboard-actions">
-          <button type="button" className="home-action" aria-disabled={busy} onClick={() => load([null])}>อัปเดตข้อมูล</button>
-        </div>
         {page && summaryCopy('event')}
-        <p role="status" className={busy ? 'access-notice' : 'sr-only'}>{busy ? 'กำลังอัปเดตข้อมูลสรุป…' : announcement}</p>
-        {status === 'failed' && <p className="access-notice" role="alert">อัปเดตข้อมูลสรุปไม่สำเร็จ ลองกดอัปเดตข้อมูลอีกครั้ง</p>}
       </section>
       {page && (
         <section className="dashboard-panel dashboard-stack" aria-labelledby="dashboard-details">
@@ -367,6 +362,13 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
           )}
         </section>
       )}
+      <div className="dashboard-actions">
+        {page?.viewerRole === 'organizer' && !terminal &&
+          <Link className="home-action" to={eventPath + '/manage'} state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}
+        <Link className="home-action" to={homePath}>
+          {homePath === '/?view=past' ? 'กลับไปที่นัดหมายที่ผ่านมา' : 'กลับไปหน้านัดหมายของฉัน'}
+        </Link>
+      </div>
     </div>
   );
 }

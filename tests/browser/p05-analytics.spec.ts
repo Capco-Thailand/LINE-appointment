@@ -62,10 +62,10 @@ test('P05 analytics counts visibly loaded routes and only confirmed LINE and cli
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect.poll(() => calls).toEqual([{ name: 'event_opened' }]);
-  await page.getByRole('link', { name: 'สรุปนัดหมาย' }).click();
+  await page.getByRole('link', { name: 'ใครไปบ้าง' }).click();
   await expect(page.getByRole('alert')).toContainText('อัปเดตข้อมูลสรุปไม่สำเร็จ');
   expect(calls).toEqual([{ name: 'event_opened' }]);
-  const refresh = page.getByRole('button', { name: 'อัปเดตข้อมูล' });
+  const refresh = page.getByRole('button', { name: 'ดูข้อมูลล่าสุด' });
   await refresh.click();
   const summary = page.getByRole('button', { name: 'คัดลอกสรุปนัดหมาย' });
   await expect(summary).toBeVisible();

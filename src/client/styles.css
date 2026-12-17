@@ -59,7 +59,8 @@ body {
   line-height: 1.35;
 }
 
-.access-panel button,
+:is(.access-panel, .duplicate-event) button,
+.rsvp-stack :where(button:not(.home-action)),
 .access-panel .access-action {
   min-height: 44px;
   max-width: 100%;
@@ -76,12 +77,13 @@ body {
   align-items: center;
 }
 
-.access-panel button:hover,
+:is(.access-panel, .duplicate-event) button:hover,
+.rsvp-stack :where(button:not(.home-action)):hover,
 .access-panel .access-action:hover {
   background: #174b34;
 }
 
-.access-panel button:focus-visible,
+:is(.access-panel, .duplicate-event) button:focus-visible,
 .access-panel .access-action:focus-visible,
 .session-logout:focus-visible {
   outline: 3px solid #245ab5;
@@ -148,16 +150,28 @@ body {
   align-items: center;
 }
 
-.dashboard-navigation a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: .16em;
+.event-header-toolbar {
+  justify-content: space-between;
+  padding: .5rem .65rem;
+  border-radius: .65rem;
+  background: #e6f3e9;
 }
 
-.dashboard-navigation a:focus-visible {
+.event-header-facts {
+  display: grid;
+  gap: .65rem;
+}
+
+.event-header-facts dt {
+  color: #4a5b51;
+}
+
+.event-header-facts dd {
+  font-weight: 650;
+}
+
+.event-header :focus-visible,
+.event-view-links + h2:focus-visible {
   outline: 3px solid #245ab5;
   outline-offset: 3px;
 }
@@ -237,6 +251,13 @@ body {
   outline-offset: 3px;
 }
 
+.event-view-links .home-action[aria-current="page"] {
+  color: var(--primary);
+  background: #e6f3e9;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
 .home-status {
   display: inline-block;
   padding: .15rem .55rem;
@@ -247,7 +268,8 @@ body {
   font-weight: 650;
 }
 
-.home-status[data-status="CANCELLED"] {
+.home-status[data-status="CANCELLED"],
+.event-refresh-error {
   background: #fdeceb;
   color: #942f2b;
 }
@@ -381,11 +403,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.access-panel .menu-danger {
+:is(.access-panel, .rsvp-stack) .menu-danger {
   background: #942f2b;
 }
 
-.access-panel .menu-danger:hover {
+:is(.access-panel, .rsvp-stack) .menu-danger:hover {
   background: #76211e;
 }
 
@@ -480,6 +502,7 @@ body {
 }
 
 .rsvp-surface {
+  background: #fff;
   padding: clamp(.7rem, 3vw, 1rem);
   border: 1px solid #b7c2b9;
   border-radius: .65rem;
@@ -586,13 +609,13 @@ body {
   outline-offset: 3px;
 }
 
-.access-panel .rsvp-secondary {
+.rsvp-stack .rsvp-secondary {
   border: 1px solid #b7c2b9;
   color: var(--primary);
   background: #fff;
 }
 
-.access-panel .rsvp-secondary:hover {
+.rsvp-stack .rsvp-secondary:hover {
   background: var(--background);
 }
 
