@@ -204,8 +204,8 @@ test('P05 mobile and focus compares the Thai core flows at 320 and 1280 px', asy
     await expect(page.getByLabel('ชื่อนัด', { exact: true })).toBeFocused();
 
     await page.goto('/e/' + browserEvents.active.token);
-    await expect(page.getByRole('radio', { name: 'เข้าร่วม', exact: true })).toBeVisible();
-    await page.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+    await expect(page.getByRole('radio', { name: 'ไป', exact: true })).toBeVisible();
+    await page.getByRole('radio', { name: 'ไป', exact: true }).check();
     await compare('RSVP', 'response.html');
     await page.getByRole('link', { name: 'ใครไปบ้าง' }).click();
     await expect(page.getByRole('button', { name: 'คัดลอกสรุปนัดหมาย' })).toBeVisible();

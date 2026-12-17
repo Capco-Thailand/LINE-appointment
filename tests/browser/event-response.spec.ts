@@ -9,7 +9,7 @@ test.use({ authDb: browserAuthDatabase });
 const formName = 'ตอบรับนัดหมาย';
 const savedName = 'คำตอบล่าสุดของคุณ';
 const saveName = 'บันทึกคำตอบ';
-const countName = 'จำนวนคนรวมตัวคุณ';
+const countName = 'จำนวนผู้ติดตาม';
 const refreshName = 'ดูข้อมูลล่าสุด';
 
 async function openInvitation(page: Page, event: { id: string; token: string }) {
@@ -80,21 +80,21 @@ test('P02 AC-019–021 AC-031 AC-039 AC-041 reports an unknown order and refresh
   const status = payment.getByRole('status');
   await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
   await expect(payment).toHaveCount(0);
-  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await form.getByRole('radio', { name: 'ไป', exact: true }).check();
   await quantity.fill('1');
   await form.getByRole('button', { name: saveName, exact: true }).click();
   await expect(saved).toContainText('ยังไม่ระบุราคาอาหารที่เลือก');
   await expect(payment.getByText('ยังไม่จ่าย', { exact: true })).toBeVisible();
   await expect(payment.getByText(/แจ้งของคุณเอง/)).toBeVisible();
 
-  await count.fill('2');
+  await count.fill('1');
   await quantity.fill('3');
   await pay.focus();
   await page.keyboard.press('Enter');
   await expect(status).toHaveText('บันทึกสถานะการชำระเงินแล้ว');
   await expect(status).toBeFocused();
   await expect(payment.getByText('จ่ายแล้ว', { exact: true })).toBeVisible();
-  await expect(count).toHaveValue('2');
+  await expect(count).toHaveValue('1');
   await expect(quantity).toHaveValue('3');
   const reference = await page.context().newPage();
   const original = page.viewportSize()!;
@@ -136,7 +136,7 @@ test('P02 AC-019–021 AC-031 AC-039 AC-041 reports an unknown order and refresh
   await screenshot(page, info, 'P02 stale payment with pending food and RSVP edits');
   await payment.getByRole('button', { name: refreshName }).click();
   await expect(unpay).toBeEnabled();
-  await expect(count).toHaveValue('2');
+  await expect(count).toHaveValue('1');
   await expect(quantity).toHaveValue('3');
   await expect(status).toBeFocused();
 
@@ -145,7 +145,8 @@ test('P02 AC-019–021 AC-031 AC-039 AC-041 reports an unknown order and refresh
   await expect(stale).toBeFocused();
   await quantity.fill('1');
   await form.getByRole('button', { name: saveName, exact: true }).click();
-  const responseStatus = form.getByText('บันทึกคำตอบแล้ว', { exact: true });
+  const responseStatus = form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' });
+  await expect(responseStatus).toHaveText('บันทึกคำตอบแล้ว');
   await expect(responseStatus).toBeFocused();
   await expect(saved).toContainText('เข้าร่วม · 2 คน');
   await expect(pay).toBeEnabled();
@@ -172,7 +173,9 @@ test('P02 AC-019–021 AC-031 AC-039 AC-041 reports an unknown order and refresh
   await form.getByRole('button', { name: refreshName }).click();
   await expect(status).toHaveText('บันทึกสถานะการชำระเงินแล้ว');
   await expect(pay).toBeEnabled();
-  await expect(form.getByText('โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก')).toBeFocused();
+  const responseRefresh = form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' });
+  await expect(responseRefresh).toHaveText('โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก');
+  await expect(responseRefresh).toBeFocused();
 
   await db.prepare('UPDATE events SET enable_payment_tracking = 0 WHERE id = ?').bind(event.id).run();
   await pay.click();
@@ -266,7 +269,7 @@ test('P01 own AC-022 and AC-041 reviews a paid order edit and departure', async 
   await db.prepare('UPDATE event_responses SET is_paid = 1, payment_revision = payment_revision + 1 WHERE id = ?')
     .bind(responseId).run();
   await page.reload();
-  const decline = form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true });
+  const decline = form.getByRole('radio', { name: 'ไม่ไป', exact: true });
   await decline.check();
   await save.click();
   await expect(confirmation).toContainText('สถานะการชำระเงินเป็นยังไม่จ่าย');
@@ -308,18 +311,18 @@ test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', as
   const dessert = form.getByRole('spinbutton', { name: /ของหวานประจำวัน · ยังไม่ระบุราคา/ });
   const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ });
   await expect(rice).toHaveCount(0);
-  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
-  await expect(form.getByText('ยอดรวม ฿0.00', { exact: true })).toBeVisible();
+  await form.getByRole('radio', { name: 'ไป', exact: true }).check();
+  await expect(form.getByText('ยังไม่ได้เลือกอาหาร', { exact: true })).toBeVisible();
   await rice.fill('2');
   await water.fill('1');
   await note.fill('ไม่ใส่พริก');
-  await expect(form.getByText('ยอดรวม ฿161.00', { exact: true })).toBeVisible();
+  await expect(form.getByText('รวมค่าอาหาร ฿161.00', { exact: true })).toBeVisible();
   await dessert.fill('1');
   await expect(form.getByText(/ยอดเฉพาะรายการที่ทราบราคา ฿161\.00/)).toBeVisible();
   await captureResponse(page, info, 'R02', true);
   await rice.fill('0');
   await water.fill('0');
-  await expect(form.getByText('ยังไม่ระบุราคาอาหารที่เลือก', { exact: true })).toBeVisible();
+  await expect(form.getByRole('region', { name: 'สรุปรายการอาหาร' }).getByRole('status').filter({ hasText: /^ยังไม่ระบุราคา$/ })).toBeVisible();
   await screenshot(page, info, 'R02 all selected prices unknown');
   await rice.fill('2');
   await note.fill('ไม่ใส่พริก');
@@ -350,8 +353,8 @@ test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', as
   await expect(rice).toHaveAttribute('max', '3');
   await expect(note).toHaveValue('แยกพริก');
   await expect(form.getByText(/ปิดขายแล้ว · บันทึกไว้ 3/)).toBeVisible();
-  await save.click();
-  await expect(rice).toBeFocused();
+  await expect(save).toBeDisabled();
+  await expect(rice).toHaveAttribute('aria-invalid', 'true');
   await rice.fill('2');
   await save.click();
   await expect(saved).toContainText('แยกพริก');
@@ -367,7 +370,7 @@ test('R02 shows Thai food selections and totals AC-009 AC-017 AC-040 AC-050', as
   await expect(form.getByRole('alert')).toContainText('ไม่สามารถแก้ไขรายการอาหารได้');
   await form.getByRole('button', { name: refreshName }).click();
   await expect(rice).toHaveCount(0);
-  await form.getByRole('spinbutton', { name: countName }).fill('2');
+  await form.getByRole('spinbutton', { name: countName }).fill('1');
   await save.click();
   await expect(saved).toContainText('เข้าร่วม · 2 คน');
   await expect(form.getByText(/รายการอาหารที่แก้ไขยังไม่ได้บันทึก/)).toBeVisible();
@@ -432,7 +435,7 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
   const count = form.getByRole('spinbutton', { name: countName });
   const rice = form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ });
   const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ });
-  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await form.getByRole('radio', { name: 'ไป', exact: true }).check();
   await rice.fill('1');
   await save.click();
   await expect(saved).toContainText('เข้าร่วม · 1 คน');
@@ -489,13 +492,13 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
     return reply;
   };
 
-  await count.fill('2');
+  await count.fill('1');
   await note.fill('แยกพริก');
   await save.click();
   await expect(saved).toContainText('เข้าร่วม · 3 คน');
   await expect(saved).toContainText('แยกพริก');
   await expect(page.getByText(/6 คน จาก 2 บัญชี/)).toBeVisible();
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
   expect({ puts, reads }).toEqual({ puts: 1, reads: 2 });
   await captureResponse(page, info, 'R03', true);
 
@@ -510,7 +513,7 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
   await expect(saved).toContainText('เข้าร่วม · 3 คน');
   await refresh.click();
   await expect(saved).toContainText('เข้าร่วม · 4 คน');
-  await expect(count).toHaveValue('4');
+  await expect(count).toHaveValue('3');
   await expect(rice).toHaveValue('0');
   await expect(note).toHaveValue('ไม่ใส่พริก');
   await save.click();
@@ -530,24 +533,24 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
   await expect(saved).toContainText('ไม่ใส่พริก');
 
   failReconciliation = true;
-  await count.fill('5');
+  await count.fill('4');
   await save.click();
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด');
   await expect(save).toBeDisabled();
   expect({ puts, reads }).toEqual({ puts: 5, reads: 4 });
   await screenshot(page, info, 'R03 confirmed save with a failed reconciliation read');
   await refresh.click();
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง');
   await expect(save).toBeDisabled();
   expect({ puts, reads }).toEqual({ puts: 5, reads: 5 });
   failReconciliation = false;
   await refresh.click();
   await expect(saved).toContainText('เข้าร่วม · 5 คน');
   await expect(page.getByText(/8 คน จาก 2 บัญชี/)).toBeVisible();
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
   expect({ puts, reads }).toEqual({ puts: 5, reads: 6 });
 
-  await count.fill('6');
+  await count.fill('5');
   await db.batch([
     db.prepare(`UPDATE event_responses SET rsvp_status = 'MAYBE', guest_count = 0, updated_at = updated_at + 1
       WHERE event_id = ? AND user_id <> (SELECT organizer_id FROM events WHERE id = ?)`).bind(event.id, event.id),
@@ -558,8 +561,8 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
   await expect(form.getByRole('alert')).toBeVisible();
   await refresh.click();
   await expect(saved).toContainText('ยังไม่แน่ใจ');
-  await expect(form.getByRole('radio', { name: 'เข้าร่วม', exact: true })).toBeChecked();
-  await expect(count).toHaveValue('6');
+  await expect(form.getByRole('radio', { name: 'ไป', exact: true })).toBeChecked();
+  await expect(count).toHaveValue('5');
   failReconciliation = true;
   await save.click();
   await expect(form).toHaveCount(0);
@@ -586,7 +589,7 @@ test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity 
   const form = page.getByRole('form', { name: formName });
   const saved = page.getByRole('region', { name: savedName });
   const save = form.getByRole('button', { name: saveName, exact: true });
-  const going = form.getByRole('radio', { name: 'เข้าร่วม', exact: true });
+  const going = form.getByRole('radio', { name: 'ไป', exact: true });
   const headcount = form.getByRole('spinbutton', { name: countName });
   await expect(page.getByText(/ร้านบ้านใบชา/)).toBeVisible();
   await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
@@ -595,37 +598,37 @@ test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity 
   await expect(going).toBeChecked();
   await captureResponse(page, info);
 
-  await headcount.fill('3');
-  await save.click();
+  await headcount.fill('2');
+  await expect(save).toBeDisabled();
   await expect(headcount).toBeFocused();
   await expect(headcount).toHaveAttribute('aria-invalid', 'true');
-  await expect(form.getByText('เลือกได้สูงสุด 2 คนต่อคำตอบ', { exact: true })).toBeVisible();
+  await expect(form.getByText('พาผู้ติดตามได้สูงสุด 1 คน', { exact: true })).toBeVisible();
   await screenshot(page, info, 'R01 inline headcount validation');
 
-  await headcount.fill('2');
+  await headcount.fill('1');
   await authDb.db.prepare(`INSERT INTO event_responses (id,event_id,user_id,rsvp_status,guest_count,created_at,updated_at)
     SELECT 'r01-other', id, organizer_id, 'GOING', 2, 1, 1 FROM events WHERE id = ?`).bind(event.id).run();
   await save.click();
   await expect(form.getByRole('alert')).toBeFocused();
   await expect(form.getByRole('alert')).toContainText('จำนวนคนเกินที่นั่งที่เหลือ');
   await form.getByRole('button', { name: refreshName }).click();
-  await expect(headcount).toHaveValue('2');
-  await expect(form.getByRole('status')).toBeFocused();
+  await expect(headcount).toHaveValue('1');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toBeFocused();
   await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
   await expect(page.getByText('2 คน จาก 1 บัญชี')).toBeVisible();
   await screenshot(page, info, 'R01 current capacity and preserved draft');
 
-  await headcount.fill('1');
+  await headcount.fill('0');
   await save.focus();
   await page.keyboard.press('Enter');
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
-  await expect(form.getByRole('status')).toBeFocused();
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toBeFocused();
   await expect(saved).toContainText('เข้าร่วม · 1 คน');
   await expect(page.getByText('3 คน จาก 2 บัญชี')).toBeVisible();
   await authDb.db.prepare('UPDATE events SET max_participants = 4 WHERE id = ?').bind(event.id).run();
   await page.reload();
   await expect(saved).toContainText('เข้าร่วม · 1 คน');
-  await headcount.fill('2');
+  await headcount.fill('1');
   const changed = await page.evaluate(async (id) => {
     const { data: { csrfToken } } = await (await fetch('/api/me')).json();
     const endpoint = '/api/events/' + id + '/my-response';
@@ -642,7 +645,7 @@ test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity 
   await form.getByRole('button', { name: refreshName }).click();
   await expect(saved).toContainText('ยังไม่แน่ใจ');
   await expect(going).toBeChecked();
-  await expect(headcount).toHaveValue('2');
+  await expect(headcount).toHaveValue('1');
   await save.click();
   await expect(saved).toContainText('เข้าร่วม · 2 คน');
 
@@ -651,7 +654,7 @@ test('R01 AC-012 AC-014 AC-015 participant uses the keyboard, recovers capacity 
   await save.click();
   await expect(saved).toContainText('ยังไม่แน่ใจ');
   await expect(page.getByText('2 คน จาก 1 บัญชี')).toBeVisible();
-  await form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true }).check();
+  await form.getByRole('radio', { name: 'ไม่ไป', exact: true }).check();
   await save.click();
   await expect(saved).toContainText('ไม่เข้าร่วม');
   await screenshot(page, info, 'R01 persisted non-GOING answer and aggregate');
@@ -674,9 +677,10 @@ test('R01 AC-013 AC-030 AC-032 AC-033 protects access and returns to an editable
       SELECT 'r01-deadline', id, organizer_id, 'GOING', 1, 1, 1 FROM events WHERE id = ?`).bind(id),
   ]);
   await page.goto(path);
-  const going = form.getByRole('radio', { name: 'เข้าร่วม', exact: true });
+  const going = form.getByRole('radio', { name: 'ไป', exact: true });
   await expect(going).toBeChecked();
-  await expect(form.getByRole('spinbutton', { name: countName })).toHaveValue('1');
+  await expect(form.getByRole('spinbutton', { name: countName })).toHaveCount(0);
+  await expect(form.getByText('รวม 1 คน', { exact: true })).toBeVisible();
   await expect(form.getByText('นัดหมายนี้รับเฉพาะตัวคุณ', { exact: true })).toBeVisible();
   await going.focus();
   await expect(save).toHaveCount(0, { timeout: 10_000 });
@@ -713,7 +717,7 @@ test('R01 AC-013 AC-030 AC-032 AC-033 protects access and returns to an editable
   const saved = page.getByRole('region', { name: savedName });
   await expect(saved).toContainText('ยังไม่แน่ใจ');
   await save.click();
-  await expect(form.getByRole('status')).toHaveText('บันทึกคำตอบแล้ว');
+  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
   await expect(saved).toContainText('ยังไม่แน่ใจ');
   await going.check();
   await save.click();
@@ -742,7 +746,7 @@ test('R01 Q-02 AC-029 confirms clearing only the reviewed orders and protects th
   const form = page.getByRole('form', { name: formName });
   const saved = page.getByRole('region', { name: savedName });
   const save = form.getByRole('button', { name: saveName, exact: true });
-  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
+  await form.getByRole('radio', { name: 'ไป', exact: true }).check();
   await save.click();
   await expect(saved).toContainText('เข้าร่วม · 1 คน');
 
@@ -752,7 +756,7 @@ test('R01 Q-02 AC-029 confirms clearing only the reviewed orders and protects th
     authDb.db.prepare(`INSERT INTO food_orders (id,response_id,menu_item_id,quantity,created_at,updated_at)
       SELECT 'r01-ui-order',id,'r01-ui-menu',1,1,1 FROM event_responses WHERE event_id = ?`).bind(event.id),
   ]);
-  await form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true }).check();
+  await form.getByRole('radio', { name: 'ไม่ไป', exact: true }).check();
   await save.click();
   const confirm = form.getByRole('group', { name: 'ยืนยันการล้างรายการอาหาร' });
   await expect(confirm.getByRole('heading')).toBeFocused();
@@ -780,7 +784,7 @@ test('R01 Q-02 AC-029 confirms clearing only the reviewed orders and protects th
   await expect(form.getByRole('alert')).toContainText('คำตอบของคุณเปลี่ยนแล้ว');
   await form.getByRole('button', { name: refreshName }).click();
   await expect(saved).toContainText('เข้าร่วม · 2 คน');
-  await expect(form.getByRole('radio', { name: 'ไม่เข้าร่วม', exact: true })).toBeChecked();
+  await expect(form.getByRole('radio', { name: 'ไม่ไป', exact: true })).toBeChecked();
   await screenshot(page, info, 'R01 stale confirmation preserves the latest answer and the pending edit');
   await save.click();
   await confirmSave.click();

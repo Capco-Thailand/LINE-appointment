@@ -74,8 +74,8 @@ test('P03 browser dashboard AC-014 AC-017 AC-018 AC-029 AC-039 shows current and
 
   await page.getByRole('link', { name: 'คำตอบของคุณ', exact: true }).click();
   const form = page.getByRole('form', { name: 'ตอบรับนัดหมาย' });
-  await form.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
-  await form.getByRole('spinbutton', { name: 'จำนวนคนรวมตัวคุณ' }).fill('2');
+  await form.getByRole('radio', { name: 'ไป', exact: true }).check();
+  await form.getByRole('spinbutton', { name: 'จำนวนผู้ติดตาม' }).fill('1');
   await form.getByRole('spinbutton', { name: /ข้าวกะเพรา/ }).fill('2');
   await form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวกะเพรา/ }).fill('ขอไม่ใส่กระเทียม');
   await form.getByRole('button', { name: 'บันทึกคำตอบ', exact: true }).click();
