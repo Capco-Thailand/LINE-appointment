@@ -7,6 +7,7 @@ import { browserEvents } from '../support/browser-events';
 test.use({ authDb: browserAuthDatabase });
 
 const formFor = (page: Page) => page.getByRole('form', { name: 'ตอบรับนัดหมาย' });
+const editFor = (page: Page) => page.getByRole('button', { name: 'แก้ไขคำตอบ', exact: true });
 const saveFor = (page: Page) => formFor(page).getByRole('button', { name: 'บันทึกคำตอบ', exact: true });
 
 async function seedEvent(db: D1Database, options: { capacity?: number; payment?: boolean } = {}) {
@@ -37,8 +38,8 @@ test('UI02 RSVP choices and guest totals', async ({ page, line, authDb }, info) 
 
   const form = formFor(page);
   const save = saveFor(page);
-  const saved = page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' });
-  const status = form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' });
+  const saved = page.getByRole('region', { name: 'สรุปคำตอบของคุณ' });
+  const status = page.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' });
   const going = form.getByRole('radio', { name: 'ไป', exact: true });
   const guests = form.getByRole('spinbutton', { name: 'จำนวนผู้ติดตาม' });
   const more = form.getByRole('button', { name: 'เพิ่มจำนวนผู้ติดตาม' });
@@ -111,7 +112,7 @@ test('UI02 RSVP choices and guest totals', async ({ page, line, authDb }, info) 
   await expect(conflict).toBeFocused();
   expect(requests[0]).toMatchObject({ input: { rsvpStatus: 'GOING', guestCount: 3 } });
   await expect(guests).toHaveValue('2');
-  await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
+  await expect(saved).toHaveCount(0);
   await info.attach('Capacity rejection with the guest draft', { body: await page.screenshot(), contentType: 'image/png' });
   await form.getByRole('button', { name: 'ดูข้อมูลล่าสุด' }).click();
   await expect(guests).toHaveAttribute('max', '1');
@@ -133,9 +134,10 @@ test('UI02 RSVP choices and guest totals', async ({ page, line, authDb }, info) 
   await expect(status).toHaveText('บันทึกคำตอบแล้ว');
   await expect(status).toBeFocused();
   expect(requests[1]).toMatchObject({ input: { rsvpStatus: 'GOING', guestCount: 1 } });
-  await expect(saved).toContainText('เข้าร่วม · 1 คน');
+  await expect(saved).toContainText('รวมผู้เข้าร่วม1 คน');
 
   for (const [label, rsvpStatus, savedLabel] of [['ยังไม่แน่ใจ', 'MAYBE', 'ยังไม่แน่ใจ'], ['ไม่ไป', 'NOT_GOING', 'ไม่เข้าร่วม']] as const) {
+    await editFor(page).click();
     await form.getByRole('radio', { name: label, exact: true }).check();
     await expect(guests).toHaveCount(0);
     await expect(form.getByRole('spinbutton', { name: /ข้าวผัด/ })).toHaveCount(0);
@@ -148,6 +150,7 @@ test('UI02 RSVP choices and guest totals', async ({ page, line, authDb }, info) 
   await db.prepare(`INSERT INTO event_responses (id, event_id, user_id, rsvp_status, guest_count, created_at, updated_at)
     SELECT ?, id, organizer_id, 'GOING', 2, 1, 1 FROM events WHERE id = ?`).bind(crypto.randomUUID(), event.id).run();
   await refresh.click();
+  await editFor(page).click();
   await expect(going).toBeDisabled();
   await expect(form.getByText('ไม่มีที่นั่งเหลือสำหรับคำตอบของคุณ', { exact: true })).toBeVisible();
   await expect(form.getByRole('radio', { name: 'ยังไม่แน่ใจ', exact: true })).toBeEnabled();
@@ -171,7 +174,7 @@ test('UI02 food quantities and exact previews', async ({ page, line, authDb }, i
   await openInvitation(page, event);
   const form = formFor(page);
   const save = saveFor(page);
-  const saved = page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' });
+  const saved = page.getByRole('region', { name: 'สรุปคำตอบของคุณ' });
   const summary = form.getByRole('region', { name: 'สรุปรายการอาหาร' });
   const riceCount = form.getByRole('spinbutton', { name: /จำนวนข้าวผัด/ });
   const moreRice = form.getByRole('button', { name: 'เพิ่มจำนวนข้าวผัด' });
@@ -200,6 +203,7 @@ test('UI02 food quantities and exact previews', async ({ page, line, authDb }, i
     foodOrders: expect.arrayContaining([{ menuItemId: rice, quantity: 1, notes: 'ไม่ใส่พริก' }]),
   });
   await page.reload();
+  await editFor(page).click();
   await expect(summary.getByRole('status')).toHaveText('รวมค่าอาหาร ฿135.00');
   await captureComparison(page, info, 'editing');
 
@@ -241,12 +245,13 @@ test('UI02 food quantities and exact previews', async ({ page, line, authDb }, i
 
   await db.prepare('UPDATE events SET enable_food_ordering = 0, revision = revision + 1 WHERE id = ?').bind(event.id).run();
   await refresh.click();
+  await editFor(page).click();
   await expect(summary).toHaveCount(0);
   await expect(moreRice).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'เพิ่มจำนวนขนมประจำวัน' })).toHaveCount(0);
   await form.getByRole('button', { name: 'เพิ่มจำนวนผู้ติดตาม' }).click();
   await save.click();
-  await expect(saved).toContainText('เข้าร่วม · 3 คน');
+  await expect(saved).toContainText('รวมผู้เข้าร่วม3 คน');
   expect(requests.at(-1)?.input).not.toHaveProperty('foodOrders');
 });
 
@@ -259,7 +264,7 @@ test('UI02 preserves the draft through confirmations and pending saves', async (
 
   const form = formFor(page);
   const save = saveFor(page);
-  const saved = page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' });
+  const saved = page.getByRole('region', { name: 'สรุปคำตอบของคุณ' });
   const guests = form.getByRole('spinbutton', { name: 'จำนวนผู้ติดตาม' });
   const riceCount = form.getByRole('spinbutton', { name: /จำนวนข้าวผัด/ });
   const navigation = page.getByRole('navigation', { name: 'เมนูนัดหมาย' });
@@ -278,7 +283,7 @@ test('UI02 preserves the draft through confirmations and pending saves', async (
     await navigation.getByRole('link', { name: 'คำตอบของคุณ' }).click();
     await expect(page).toHaveURL(event.path);
     await expect(save).toBeDisabled();
-    await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('กำลังบันทึกคำตอบ…');
+    await expect(page.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('กำลังบันทึกคำตอบ…');
 
     await form.getByRole('button', { name: 'เพิ่มจำนวนผู้ติดตาม' }).click();
     await form.evaluate((element: HTMLFormElement) => element.requestSubmit());
@@ -287,9 +292,9 @@ test('UI02 preserves the draft through confirmations and pending saves', async (
   } finally {
     pending.release();
   }
-  await expect(saved).toContainText('เข้าร่วม · 1 คน');
+  await expect(page.getByText('1 คน จาก 1 บัญชี')).toBeVisible();
   await expect(guests).toHaveValue('1');
-  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
+  await expect(page.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
   await expect(save).toBeEnabled();
   expect(requests[0]).toMatchObject({
     method: 'PUT', input: { rsvpStatus: 'GOING', guestCount: 1, foodOrders: [{ menuItemId: rice, quantity: 1 }] },
@@ -309,8 +314,8 @@ test('UI02 preserves the draft through confirmations and pending saves', async (
     { method: 'PUT', input: proposal }, { method: 'POST', input: proposal },
   ]);
   await confirmation.getByRole('button', { name: 'ยกเลิก' }).click();
-  await expect(form.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('คงคำตอบและรายการอาหารเดิมไว้');
-  await expect(saved).toContainText('฿60.00');
+  await expect(page.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('คงคำตอบและรายการอาหารเดิมไว้');
+  expect(await authDb.db.prepare('SELECT quantity FROM food_orders WHERE menu_item_id = ?').bind(rice).first('quantity')).toBe(1);
   await expect(payment.getByText('จ่ายแล้ว', { exact: true })).toBeVisible();
   await expect(riceCount).toHaveValue('2');
   expect(requests).toHaveLength(3);
@@ -358,14 +363,16 @@ test('UI02 a delayed closure makes the remounted response read-only', async ({ p
   } finally {
     pending.release();
   }
-  await expect(form.getByRole('alert')).toContainText('นัดหมายปิดรับคำตอบแล้ว');
-  await expect(form.getByText('ดูคำตอบที่บันทึกไว้ได้', { exact: true })).toBeVisible();
+  const readOnlyDraft = page.getByRole('form', { name: 'ร่างคำตอบที่ยังไม่ได้บันทึก' });
+  await expect(readOnlyDraft.getByRole('alert')).toContainText('นัดหมายปิดรับคำตอบแล้ว');
+  await expect(readOnlyDraft.getByRole('radio', { name: 'ไป', exact: true })).toBeDisabled();
+  await expect(readOnlyDraft.getByRole('spinbutton', { name: 'จำนวนผู้ติดตาม' })).toHaveValue('2');
   await expect(going).toHaveCount(0);
   await expect(save).toHaveCount(0);
   await info.attach('Read-only response after the delayed closure', { body: await page.screenshot(), contentType: 'image/png' });
 
   await authDb.db.prepare("UPDATE events SET status = 'PUBLISHED', revision = revision + 1 WHERE id = ?").bind(event.id).run();
-  await form.getByRole('button', { name: 'ดูข้อมูลล่าสุด' }).click();
+  await readOnlyDraft.getByRole('button', { name: 'ดูข้อมูลล่าสุด' }).click();
   await expect(going).toBeChecked();
   await expect(guests).toHaveValue('2');
   await expect(save).toBeEnabled();
@@ -408,6 +415,7 @@ test('UI02 a delayed preview denial hides the attendee view when access is revok
   await save.click();
   await page.getByRole('button', { name: 'แจ้งว่าจ่ายแล้ว', exact: true }).click();
   await expect(page.getByRole('button', { name: 'แจ้งว่ายังไม่จ่าย', exact: true })).toBeVisible();
+  await editFor(page).click();
   await form.getByRole('radio', { name: 'ไม่ไป', exact: true }).check();
 
   const pending = await pauseMutation(page, event.endpoint + '/preview', 'POST');

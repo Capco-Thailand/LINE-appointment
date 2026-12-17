@@ -227,7 +227,7 @@ test('P01 price AC-027 and AC-041 previews and refreshes before applying a publi
     .bind(responseId, itemId).first('quantity')).toBe(2);
   await info.attach('Ordered item disabled at the confirmed price', { body: await item.screenshot(), contentType: 'image/png' });
   await page.goto(path);
-  await expect(page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' }).getByRole('status'))
+  await expect(page.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' }).getByText(/สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย/))
     .toContainText('สถานะการชำระเงินเปลี่ยนเป็นยังไม่จ่าย');
   await info.attach('P01 returning response owner sees the price reset notice', { body: await page.screenshot(), contentType: 'image/png' });
 });

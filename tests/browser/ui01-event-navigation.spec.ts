@@ -168,7 +168,8 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   const quantity = form.getByRole('spinbutton', { name: /ข้าวผัด/ });
   const note = form.getByRole('textbox', { name: /หมายเหตุสำหรับข้าวผัด/ });
   const refresh = card(page).getByRole('button', { name: refreshLabel, exact: true });
-  const saved = page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' });
+  const saved = page.getByRole('region', { name: 'สรุปคำตอบของคุณ' });
+  const edit = page.getByRole('button', { name: 'แก้ไขคำตอบ' });
   const activity: string[] = [];
   page.on('request', (request) => {
     const pathname = new URL(request.url()).pathname;
@@ -247,7 +248,7 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
     await viewLink(page, attendeesLabel).click();
     await expect(viewLink(page, attendeesLabel)).toHaveAttribute('aria-current', 'page');
     await viewLink(page, responseLabel).click();
-    await expect(saved).toContainText('ยังไม่ได้ตอบรับ');
+    await expect(saved).toHaveCount(0);
     await assertDraft('1', '1', 'ไม่ใส่พริก');
     await count.fill('2');
     await quantity.fill('2');
@@ -257,8 +258,8 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   }
   expect((await savedResponse).ok()).toBe(true);
   await page.unroute(responseUrl, pauseSave);
-  await expect(saved).toContainText('เข้าร่วม · 2 คน');
-  await expect(saved).toContainText('ไม่ใส่พริก');
+  await expect(page.getByText('2 คน จาก 1 บัญชี')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'สถานะการบันทึกคำตอบ' })).toHaveText('บันทึกคำตอบแล้ว');
   await assertDraft('2', '2', 'ไม่ใส่กระเทียม');
   await viewLink(page, attendeesLabel).click();
   await expect(viewLink(page, attendeesLabel)).toHaveAttribute('aria-current', 'page');
@@ -276,10 +277,13 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   await page.getByRole('button', { name: 'เข้าสู่ระบบอีกครั้ง', exact: true }).click();
   await expect(page).toHaveURL(attendeesPath);
   await viewLink(page, responseLabel).click();
+  await expect(saved).toContainText('ไม่ใส่พริก');
+  await edit.click();
   await assertDraft('1', '1', 'ไม่ใส่พริก');
 
   await count.fill('3');
   await page.reload();
+  await edit.click();
   await assertDraft('1', '1', 'ไม่ใส่พริก');
   await count.fill('4');
   await page.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click();
@@ -287,6 +291,7 @@ test('UI01 refresh and route switches retain the response draft', async ({ page,
   await expect(card(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
   await expect(page).toHaveURL(eventPath);
+  await edit.click();
   await assertDraft('1', '1', 'ไม่ใส่พริก');
 
   await db.prepare(`UPDATE events SET status = 'CLOSED', location_name = ?, revision = revision + 1 WHERE id = ?`)
@@ -318,7 +323,7 @@ test('UI01 keeps newer canonical organizer locations when response reconciliatio
   await db.prepare(`UPDATE events SET organizer_id = (SELECT id FROM users WHERE line_user_id = 'synthetic-line-user')
     WHERE id = ?`).bind(id).run();
   await page.goto(eventPath);
-  await expect(page.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'ตอบรับนัดหมาย' })).toBeVisible();
   await expect(card(page).getByText(event.location, { exact: true })).toBeVisible();
 
   const updateLocation = (name: string | null, url: string | null = null) => db.prepare(

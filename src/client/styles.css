@@ -641,6 +641,47 @@ body {
   padding: .65rem;
 }
 
+.rsvp-confirmed {
+  padding: .55rem .65rem;
+  border: 1px solid #b7c2b9;
+  border-radius: .5rem;
+  background: #e2f3e9;
+  color: var(--primary);
+}
+
+.rsvp-saved {
+  overflow-wrap: anywhere;
+}
+
+.rsvp-saved-facts {
+  display: grid;
+  gap: .4rem;
+}
+
+.rsvp-saved-facts > div,
+.rsvp-saved-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .15rem .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rsvp-saved-facts dd {
+  font-weight: 650;
+}
+
+.rsvp-saved-order {
+  background: var(--background);
+  border: 1px solid #b7c2b9;
+  border-radius: .5rem;
+  padding: .65rem;
+}
+
+.rsvp-saved-order .rsvp-food-amount {
+  font-weight: 650;
+}
+
 .rsvp-food-history {
   display: grid;
   min-width: 0;

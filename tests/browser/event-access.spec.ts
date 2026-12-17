@@ -56,7 +56,7 @@ test('A03 opens a newly forwarded published cancellation as read-only at 320 px'
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: event.title, exact: true })).toBeVisible();
   await expect(main.getByText('นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น')).toBeVisible();
-  await expect(main.getByRole('region', { name: 'คำตอบล่าสุดของคุณ' })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'สรุปคำตอบของคุณ' })).toBeVisible();
   await expect(main.getByRole('button')).toHaveCount(1);
   await expect(main.getByRole('button', { name: 'ดูข้อมูลล่าสุด', exact: true })).toBeEnabled();
   await expect(main.locator('form, input, select, textarea')).toHaveCount(0);

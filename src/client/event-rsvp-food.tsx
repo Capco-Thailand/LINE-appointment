@@ -23,6 +23,7 @@ export function foodLines(food: ResponseFood, edits: ReadonlyMap<string, FoodEdi
     return {
       item, quantity, value, maximum, quantityError, savedQuantity,
       notes: edit?.notes ?? order?.notes ?? '',
+      noteEdited: edit?.notes !== undefined,
       savedNotes: order?.notes ?? '',
       pendingNoteWithoutOrder: !order && edit?.quantity === undefined && Boolean(edit?.notes),
     };
@@ -39,6 +40,12 @@ function baht(amount: string) {
   return '฿' + amount;
 }
 
+function lineAmount(price: string | null, quantity: number) {
+  if (price === null) return 'ยังไม่ระบุราคา';
+  if (price === '0.00') return 'ฟรี ฿0.00';
+  return baht(formatSatang(BigInt(price.replace('.', '')) * BigInt(quantity)));
+}
+
 export function Amount({ amount }: { amount: FoodAmount | null }) {
   let label: string | undefined;
   if (amount?.totalAmount != null) label = 'ยอดรวม ' + baht(amount.totalAmount);
@@ -50,29 +57,34 @@ export function Amount({ amount }: { amount: FoodAmount | null }) {
 export function SavedFood({ food }: { food: ResponseFood }) {
   const items = new Map(food.menu.map((item) => [item.id, item]));
   return (
-    <>
-      {food.foodOrders.length > 0 && (
+    <section className="rsvp-stack rsvp-saved-order" aria-labelledby="rsvp-saved-food">
+      <h3 id="rsvp-saved-food">สรุปรายการอาหาร</h3>
+      {food.foodOrders.length > 0 ? <>
         <ul className="rsvp-food-history">
           {food.foodOrders.map(({ menuItemId, quantity, notes }) => {
             const item = items.get(menuItemId);
             if (!item) return null;
             return (
               <li key={menuItemId}>
-                <p>{item.name} · {quantity} รายการ{item.isActive ? '' : ' · ปิดขายแล้ว'}</p>
+                <div className="rsvp-saved-line">
+                  <span>{item.name} × {quantity}{item.isActive ? '' : ' · ปิดขายแล้ว'}</span>
+                  <span>{lineAmount(item.price, quantity)}</span>
+                </div>
                 {notes && <p className="rsvp-muted">หมายเหตุ: {notes}</p>}
               </li>
             );
           })}
         </ul>
-      )}
-      {food.amount && <Amount amount={food.amount} />}
-    </>
+        {food.amount && <Amount amount={food.amount} />}
+      </> : <p className="rsvp-muted">ยังไม่ได้เลือกอาหาร</p>}
+    </section>
   );
 }
 
-export function FoodFields({ lines, disabled, invalidId, onChange }: {
+export function FoodFields({ lines, disabled, readOnlyDraft, invalidId, onChange }: {
   lines: FoodLine[];
   disabled: boolean;
+  readOnlyDraft: boolean;
   invalidId?: string;
   onChange: (line: FoodLine, field: 'quantity' | 'notes', value: string) => void;
 }) {
@@ -86,7 +98,8 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
       <legend>รายการอาหาร</legend>
       {lines.length === 0 && <p className="rsvp-muted">ยังไม่มีเมนูอาหารให้เลือก</p>}
       {lines.map((line) => {
-        const { item, quantity, value, maximum, quantityError, notes, savedQuantity, pendingNoteWithoutOrder } = line;
+        const { item, quantity, value, maximum, quantityError, notes, savedQuantity, noteEdited, pendingNoteWithoutOrder } = line;
+        const showUnsavedNote = pendingNoteWithoutOrder || (readOnlyDraft && value === 0 && noteEdited);
         const id = foodQuantityId(item.id);
         const unavailableId = item.isActive ? undefined : id + '-unavailable';
         return (
@@ -100,14 +113,14 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
               ปิดขายแล้ว · บันทึกไว้ {savedQuantity} รายการ · ลดจำนวนหรือนำออกได้
             </p>}
             <p className="rsvp-error rsvp-live" id={id + '-error'} aria-live="polite">{quantityError}</p>
-            {((value !== null && value > 0) || pendingNoteWithoutOrder) && (
+            {((value !== null && value > 0) || showUnsavedNote) && (
               <>
                 <label htmlFor={id + '-note'}>หมายเหตุสำหรับ{item.name} (ไม่บังคับ)</label>
-                {pendingNoteWithoutOrder && <p className="rsvp-muted" id={id + '-pending-note'}>
+                {showUnsavedNote && <p className="rsvp-muted" id={id + '-pending-note'}>
                   หมายเหตุนี้ยังไม่ได้บันทึก เพราะไม่มีเมนูนี้ในรายการที่เลือก
                 </p>}
                 <textarea className="rsvp-food-note" id={id + '-note'} rows={2} value={notes}
-                  aria-describedby={pendingNoteWithoutOrder ? id + '-pending-note' : 'rsvp-note-visibility'}
+                  aria-describedby={showUnsavedNote ? id + '-pending-note' : 'rsvp-note-visibility'}
                   onChange={(event) => onChange(line, 'notes', event.currentTarget.value)} />
               </>
             )}
@@ -123,9 +136,7 @@ export function FoodFields({ lines, disabled, invalidId, onChange }: {
           <ul className="rsvp-food-history">
             {selections.map(({ item, quantity, notes, price }) => (
               <li key={item.id}>
-                <p>{item.name} × {quantity} · {price === null ? 'ยังไม่ระบุราคา'
-                  : price === '0.00' ? 'ฟรี ฿0.00'
-                    : baht(formatSatang(BigInt(price.replace('.', '')) * BigInt(quantity)))}</p>
+                <p>{item.name} × {quantity} · {lineAmount(price, quantity)}</p>
                 {notes.trim() && <p className="rsvp-muted">หมายเหตุ {notes.trim()}</p>}
               </li>
             ))}
