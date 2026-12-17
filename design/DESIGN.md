@@ -40,6 +40,14 @@ The two navigation links wrap on narrow screens. The active link uses a visible 
 
 Chromium preview checks passed at 320 px, 1280 px and 320 px with 200% text. Both views had no horizontal overflow and measured action targets were at least 44 px. Keyboard navigation, focus, Back, simulated refresh failure and retry, draft retention, initial loading and retry, unavailable and read-only history were checked. Live access, session and refresh behavior remain application checks.
 
+## UI02 RSVP form
+
+Keep the UI01 event card and the project’s typography and green accent. Place the three labeled attendance choices first. Use a clear outline and a selected treatment with a checked radio. Show the guest and food sections under the choice that makes them available.
+
+Place each stepper beside its quantity label with a visible editable count. Give the minus and plus controls their own 44 px targets and labels. Wrap controls and notes beneath long Thai labels at narrow widths. Use a distinct summary surface below the menu for the current line items and amounts, with Thai text for free, unknown and partial pricing. Put disabled, validation and pending feedback beside the related control. [Interactive form preview](page/rsvp-form.html) · [Project theme](../docs/UX_THEME_FOUNDATION.md)
+
+Chromium verified the unanswered and editing previews at 320 px and 1280 px, including 200% text at 320 px. The preview kept visible keyboard focus and 44 px targets without horizontal overflow. The synthetic scenarios covered the ฿135.00 total, empty, free, partial and unknown amounts, inactive items, disabled guest and food features, capacity recovery, and confirmation and cancel. Server and session behavior remain application checks. [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
+
 ## Prototype verification
 
 Chromium loaded all six pages at 320 px and 1280 px. At both widths, the checks found no horizontal overflow, visible keyboard focus on each page, and 44 px targets for the measured buttons, form controls and action links. JavaScript parsed cleanly. The browser also exercised Home tabs, the cancelled-history link, dashboard payments, and the organizer publish, duplicate, reopen and price-warning flows.

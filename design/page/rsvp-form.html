@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>คำตอบของคุณ · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <link rel="stylesheet" href="rsvp-form.css">
+  <script src="rsvp-form.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell actions form-toolbar">
+      <strong>Gathering</strong>
+      <a class="button" href="access.html#signed-out">ออกจากระบบ</a>
+    </div>
+  </header>
+  <main class="shell stack">
+    <section class="panel stack" aria-labelledby="event-title">
+      <p class="status">เปิดรับคำตอบ</p>
+      <h1 id="event-title">มื้อกลางวันกับเพื่อน</h1>
+      <dl class="stack form-facts">
+        <div><dt>วันเวลานัด</dt><dd><time datetime="2026-12-09T07:20:00Z">9 ธันวาคม 2569 เวลา 14:20 น.</time></dd></div>
+        <div><dt>สถานที่</dt><dd>Central World</dd></div>
+      </dl>
+    </section>
+    <section class="panel stack" aria-labelledby="response-title">
+      <nav class="actions form-tabs" aria-label="เมนูนัดหมาย">
+        <a class="button" href="#response-title" aria-current="page">คำตอบของคุณ</a>
+        <a class="button" href="rsvp-event.html#attendees">ใครไปบ้าง</a>
+      </nav>
+      <h2 id="response-title">ตอบรับนัดหมาย</h2>
+      <form class="stack" id="rsvp-form" novalidate>
+        <fieldset class="stack" id="attendance">
+          <legend>คุณจะไปไหม</legend>
+          <div class="actions">
+            <label class="button choice"><input type="radio" name="attendance" value="going"> ไป</label>
+            <label class="button choice"><input type="radio" name="attendance" value="maybe"> ยังไม่แน่ใจ</label>
+            <label class="button choice"><input type="radio" name="attendance" value="not-going"> ไม่ไป</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="stack guest-fields" id="guests" hidden>
+          <legend>ผู้ติดตาม (ไม่รวมตัวคุณ)</legend>
+          <div class="quantity" id="guest-stepper">
+            <button type="button" data-step="-1" aria-label="ลดจำนวนผู้ติดตาม">−</button>
+            <input type="number" id="guest-count" aria-label="จำนวนผู้ติดตาม" aria-describedby="guest-limit people-total" min="0" inputmode="numeric" value="0">
+            <button type="button" data-step="1" aria-label="เพิ่มจำนวนผู้ติดตาม">+</button>
+          </div>
+          <p id="guest-limit" class="muted"></p>
+          <p><output id="people-total">รวม 1 คน</output></p>
+        </fieldset>
+
+        <fieldset class="stack" id="food" hidden>
+          <legend>อาหารสำหรับทุกคนในกลุ่มคุณ</legend>
+          <div class="stack" id="menu"></div>
+          <section class="panel stack food-summary" aria-labelledby="order-title">
+            <h3 id="order-title">สรุปรายการอาหาร</h3>
+            <ul class="stack" id="order-lines"></ul>
+            <output id="order-total">ยังไม่ได้เลือกอาหาร</output>
+          </section>
+        </fieldset>
+
+        <p class="muted" id="save-hint">เลือกคำตอบก่อนบันทึก</p>
+        <button class="primary" type="submit" id="save-response" aria-describedby="save-hint" disabled>บันทึกคำตอบ</button>
+        <p id="form-status" role="status"></p>
+        <p class="notice danger" id="form-error" role="alert" hidden></p>
+        <button type="button" id="retry" hidden>ดูข้อมูลล่าสุด</button>
+        <section class="notice stack" aria-labelledby="confirmation-title" id="confirmation" hidden>
+          <h3 id="confirmation-title" tabindex="-1">ตรวจสอบก่อนบันทึก</h3>
+          <p id="confirmation-copy"></p>
+          <div class="actions">
+            <button type="button" id="cancel-confirmation">กลับไปแก้ไข</button>
+            <button type="button" id="confirm-save" class="primary">ยืนยันและบันทึกคำตอบ</button>
+          </div>
+        </section>
+      </form>
+    </section>
+    <aside class="panel stack" aria-labelledby="preview-title">
+      <h2 id="preview-title">สถานการณ์สำหรับตรวจแบบ</h2>
+      <nav class="actions" aria-label="ตัวอย่างสถานะแบบฟอร์ม">
+        <a class="button" href="rsvp-form.html">ยังไม่ได้ตอบ</a>
+        <a class="button" href="?scenario=editing">กำลังแก้ไข</a>
+        <a class="button" href="?scenario=no-guests">มาคนเดียว</a>
+        <a class="button" href="?scenario=no-food">ปิดการเลือกอาหาร</a>
+        <a class="button" href="?scenario=prices">ราคาไม่ครบและเมนูปิดขาย</a>
+        <a class="button" href="?scenario=conflict">จำนวนผู้เข้าร่วมเปลี่ยน</a>
+        <a class="button" href="?scenario=paid">ยืนยันการล้างอาหารและปรับสถานะการจ่าย</a>
+      </nav>
+    </aside>
+    <a href="index.html" class="button">กลับไปหน้ารวมแบบร่าง</a>
+  </main>
+
+  <template id="food-row">
+    <section class="stack food-row">
+      <div class="actions form-toolbar">
+        <div><h3 data-name></h3><p class="muted" data-price></p></div>
+        <div class="quantity">
+          <button type="button" data-step="-1">−</button>
+          <input type="number" min="0" inputmode="numeric" data-quantity>
+          <button type="button" data-step="1">+</button>
+        </div>
+      </div>
+      <p class="muted" data-inactive hidden>เมนูปิดขายแล้ว ลดจำนวนหรือนำออกได้</p>
+      <div data-notes hidden>
+        <label data-note-label>หมายเหตุ (ไม่บังคับ)</label>
+        <textarea rows="2" data-note></textarea>
+      </div>
+    </section>
+  </template>
+</body>
+</html>
