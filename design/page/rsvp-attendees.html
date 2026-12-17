@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ใครไปบ้าง · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <link rel="stylesheet" href="rsvp-attendees.css">
+  <script src="rsvp-attendees.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="shell actions attendee-toolbar" aria-label="เมนูหลัก">
+      <a href="home.html">Gathering</a>
+      <a class="button" href="access.html">ออกจากระบบ</a>
+    </nav>
+  </header>
+  <main class="shell stack">
+    <section class="panel stack" id="event-card" aria-labelledby="event-heading">
+      <div class="actions attendee-toolbar">
+        <p class="status" id="event-status">เปิดรับคำตอบ</p>
+        <button type="button" id="refresh-event">ดูข้อมูลล่าสุด</button>
+      </div>
+      <h1 id="event-heading">มื้อกลางวันกับเพื่อน</h1>
+      <dl class="stack">
+        <div><dt>วันเวลานัด</dt><dd>9 ธันวาคม 2569 เวลา 14:20 น.</dd></div>
+        <div><dt>สถานที่</dt><dd>Central World</dd></div>
+      </dl>
+    </section>
+    <p class="notice" id="dashboard-status" role="status"></p>
+    <section class="panel stack" id="dashboard-error" aria-labelledby="error-heading" hidden>
+      <h2 id="error-heading" tabindex="-1">โหลดข้อมูลนัดหมายไม่สำเร็จ</h2>
+      <p id="dashboard-error-text" role="alert"></p>
+      <div class="actions"><button id="retry-dashboard" type="button">ลองอีกครั้ง</button></div>
+    </section>
+    <section class="panel stack" id="dashboard" aria-labelledby="attendee-heading">
+      <nav class="actions attendee-nav" aria-label="เมนูนัดหมาย">
+        <a class="button" id="response-link" href="rsvp-saved.html">คำตอบของคุณ</a>
+        <a class="button" href="rsvp-attendees.html" aria-current="page">ใครไปบ้าง</a>
+      </nav>
+      <h2 id="attendee-heading" tabindex="-1">ใครไปบ้าง</h2>
+      <dl class="attendee-totals" aria-label="ยอดผู้เข้าร่วมทั้งนัดหมาย">
+        <div><dt>บัญชีที่ไป</dt><dd id="total-accounts"></dd></div>
+        <div><dt>ผู้ติดตาม</dt><dd id="total-guests"></dd></div>
+        <div><dt>คนทั้งหมด</dt><dd id="total-people"></dd></div>
+      </dl>
+      <div class="actions"><button type="button" data-copy="event">คัดลอกสรุปนัดหมาย</button></div>
+      <div class="actions attendee-nav" role="group" aria-label="ส่วนของแดชบอร์ด">
+        <button type="button" data-panel="participants" aria-pressed="true">ผู้เข้าร่วม</button>
+        <button type="button" data-panel="food" aria-pressed="false">อาหาร</button>
+        <button type="button" data-panel="payments" aria-pressed="false">การชำระเงิน</button>
+      </div>
+      <section class="stack" id="panel-participants" aria-labelledby="participants-heading">
+        <h3 id="participants-heading">รายชื่อผู้ตอบรับ</h3>
+        <div class="actions attendee-filters" role="group" aria-label="กรองคำตอบ">
+          <button type="button" data-filter="all" aria-pressed="true">ทั้งหมด</button>
+          <button type="button" data-filter="going" aria-pressed="false">ไป</button>
+          <button type="button" data-filter="maybe" aria-pressed="false">ยังไม่แน่ใจ</button>
+          <button type="button" data-filter="no" aria-pressed="false">ไม่ไป</button>
+        </div>
+        <p id="filter-status" class="muted" role="status" tabindex="-1"></p>
+        <p id="list-error" class="notice danger" role="alert"></p>
+        <ul class="attendee-rows stack" id="participant-rows"></ul>
+        <div class="actions">
+          <button type="button" id="previous-page">ก่อนหน้า</button>
+          <button type="button" id="next-page">ถัดไป</button>
+          <button type="button" id="retry-page" hidden>ลองโหลดรายชื่ออีกครั้ง</button>
+        </div>
+        <div class="actions"><button type="button" data-copy="participants">คัดลอกสรุปผู้เข้าร่วม</button></div>
+      </section>
+      <section class="stack" id="panel-food" aria-labelledby="food-heading" hidden>
+        <h3 id="food-heading">สรุปรายการอาหาร</h3>
+        <p id="food-summary"></p>
+        <div class="actions"><button type="button" data-copy="food">คัดลอกสรุปอาหาร</button></div>
+      </section>
+      <section class="stack" id="panel-payments" aria-labelledby="payment-heading" hidden>
+        <h3 id="payment-heading">สรุปการชำระเงิน</h3>
+        <p id="payment-summary"></p>
+        <p class="muted">แต่ละบัญชีแจ้งสถานะการชำระเงินของตนเอง</p>
+        <div class="actions"><button type="button" data-copy="payments">คัดลอกสรุปการชำระเงิน</button></div>
+      </section>
+      <p id="copy-status" role="status"></p>
+      <label class="stack" id="copy-fallback" hidden>ข้อความสรุปสำหรับคัดลอก
+        <textarea id="copy-text" readonly rows="3"></textarea>
+      </label>
+    </section>
+    <a class="button" id="return-event" href="home.html">กลับไปหน้ากิจกรรมของฉัน</a>
+    <section class="panel stack" aria-labelledby="sample-heading">
+      <h2 id="sample-heading">สถานการณ์สำหรับตรวจแบบ</h2>
+      <label for="scenario">เลือกสถานการณ์</label>
+      <select id="scenario">
+        <option value="reference">ตัวอย่างจากแบบอ้างอิง</option>
+        <option value="multipage">รายชื่อหลายหน้า</option>
+        <option value="unanswered">เปิดรายชื่อก่อนตอบรับ</option>
+        <option value="empty">ยังไม่มีคำตอบ</option>
+        <option value="refresh">ข้อมูลเปลี่ยนหลังอัปเดต</option>
+        <option value="refresh-error">อัปเดตไม่สำเร็จ</option>
+        <option value="page-error">โหลดรายชื่อถัดไปไม่สำเร็จ</option>
+        <option value="loading">กำลังโหลดข้อมูลครั้งแรก</option>
+        <option value="initial-error">โหลดข้อมูลครั้งแรกไม่สำเร็จ</option>
+        <option value="unavailable">ไม่สามารถเข้าถึงนัดหมาย</option>
+        <option value="organizer">รายละเอียดที่ผู้จัดเห็น</option>
+        <option value="closed">ปิดรับคำตอบ</option>
+        <option value="completed">เสร็จสิ้นและดูประวัติ</option>
+        <option value="cancelled">ยกเลิกและดูประวัติ</option>
+      </select>
+    </section>
+    <p><a class="button" href="index.html">กลับไปหน้ารวมแบบร่าง</a></p>
+  </main>
+</body>
+</html>
