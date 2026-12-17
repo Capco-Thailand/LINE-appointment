@@ -57,6 +57,16 @@ The preview represents navigation and asynchronous states with synthetic data. [
 
 The preview uses synthetic data. [Unanswered](page/rsvp-form.html) · [Editing](page/rsvp-form.html?scenario=editing) · [Guests disabled](page/rsvp-form.html?scenario=no-guests) · [Food disabled](page/rsvp-form.html?scenario=no-food) · [Price and inactive-item states](page/rsvp-form.html?scenario=prices) · [Capacity recovery](page/rsvp-form.html?scenario=conflict) · [Confirmation](page/rsvp-form.html?scenario=paid)
 
+## UI03 saved response and editing
+
+- With no saved response, show the UI02 form. After a confirmed save or a normal return with a saved response, show the saved summary. Display the create and update times, attendance, and the additional guests and inclusive total for GOING. Show the signed-in participant's own order lines and notes. Distinguish empty, zero, partial and unknown prices using the saved response view. A successful write announces confirmation and moves keyboard focus to that result. A normal return loads the current saved response.
+- For an open event, `แก้ไขคำตอบ` opens the UI02 form with the saved values and focuses its heading. A same-event pending draft takes precedence over those defaults. Keep drafts across the response and attendee views within the same event and session. Cancelling editing returns to the prior saved summary. Existing food removal and payment reset confirmations still apply.
+- Keep the draft visible during a pending save. Prevent repeated submission. A recoverable failure leaves the saved snapshot unchanged and keeps edited values available. A stale response or event revision requires refresh and review before a retry. Deadline or lifecycle rejection keeps the draft available for review and makes it read-only while responses are closed. Maintain generic access recovery when the event or session is unavailable.
+- Closed, completed and cancelled events retain a read-only saved response. Eligible closed events allow the existing payment self-report. Completed and cancelled events display eligible payment history without controls. Keep applicable reset notices and separate payment feedback. Hiding disabled food or payment uses the existing authorized response view.
+- The next dashboard read after a successful response update reflects the confirmed state. The design preview uses synthetic values to illustrate these transitions. The implementation checks the real response, dashboard, lifecycle, payment and access behavior against the existing API.
+
+[Saved response](page/rsvp-saved.html) · [Confirmed](page/rsvp-saved.html?scenario=confirmed) · [Partial price](page/rsvp-saved.html?scenario=partial) · [Stale edit](page/rsvp-saved.html?scenario=stale) · [Failed save](page/rsvp-saved.html?scenario=failed) · [Deadline during editing](page/rsvp-saved.html?scenario=deadline) · [Closed and eligible payment](page/rsvp-saved.html?scenario=closed) · [Completed](page/rsvp-saved.html?scenario=completed) · [Cancelled](page/rsvp-saved.html?scenario=cancelled) · [Payment reset](page/rsvp-saved.html?scenario=reset)
+
 ## Decisions awaiting review
 
 The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.
