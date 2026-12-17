@@ -4,13 +4,13 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#76](https://github.com/Capco-Thailand/LINE-appointment/issues/76)
 
 **Product context:** [PRD v1.1, RSVP management](../../customer-requirement/PRD.md#88-rsvp-management)
 
 **Risk:** Medium. Changes to quantity controls and form states can produce incorrect guest counts or orders.
 
-**State:** Ticket/UX review
+**State:** Not Started
 
 ## Summary and objective
 
@@ -47,7 +47,7 @@ None planned.
 
 ## Accepted decisions and readiness
 
-The requester approved the backlog and supplied mockups as visual references on 2026-12-17. The reviewed direction keeps all three PRD choices and shows guest and food inputs only when eligible. The refreshed UX handoff covers disabled features, uncertain prices, pending saves, validation, capacity recovery and confirmations for review in the ticket PR.
+The requester approved the backlog, supplied mockups and refreshed UI02 UX handoff. The accepted direction keeps all three PRD choices and shows guest and food inputs only when eligible. The handoff covers disabled features, uncertain prices, pending saves, validation, capacity recovery and confirmations. The requirements and handoff merged in [PR #75](https://github.com/Capco-Thailand/LINE-appointment/pull/75).
 
 The requester approved opening the UI02 ticket/UX PR while the existing POD 4 startup failure remains unresolved. The normal quality check remains part of review. [Policy run](https://github.com/Capco-Thailand/LINE-appointment/actions/runs/49968403753)
 
