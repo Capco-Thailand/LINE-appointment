@@ -1,6 +1,20 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BrowserRouter } from 'react-router';
+import mascot from '../../design/assets/ui05/mascot.png';
 import { isOrganizerEditorPath, isHomePath } from '../shared/return-to.ts';
 import { checkLineAccess, type LineAccess, signOut, startLineSignIn } from './line-access.ts';
+
+const RsvpTheme = createContext<((active: boolean) => void) | null>(null);
+
+export function useRsvpTheme(active: boolean) {
+  const setRsvp = useContext(RsvpTheme);
+
+  useLayoutEffect(() => {
+    if (!active || !setRsvp) return;
+    setRsvp(true);
+    return () => setRsvp(false);
+  }, [active, setRsvp]);
+}
 
 function updateLocation(access: LineAccess) {
   if (access.kind === 'verified') {
@@ -51,19 +65,12 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
 
   if (screen.kind === 'verified') {
     return (
-      <>
-        <header className="access-header">
-          <div className="access-shell session-toolbar">
-            <span>Gathering</span>
-            <button type="button" className="session-logout" disabled={endingSession}
-              onClick={() => void endSession(screen.csrfToken)}>
-              {endingSession ? 'กำลังออกจากระบบ' : 'ออกจากระบบ'}
-            </button>
-          </div>
-        </header>
-        {signOutFailed && <p className="access-shell" role="alert">ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
-        {children(screen.csrfToken, refreshSession)}
-      </>
+      <BrowserRouter>
+        <SignedInShell endingSession={endingSession} signOutFailed={signOutFailed}
+          onSignOut={() => void endSession(screen.csrfToken)}>
+          {children(screen.csrfToken, refreshSession)}
+        </SignedInShell>
+      </BrowserRouter>
     );
   }
 
@@ -136,5 +143,30 @@ export function AccessGate({ children }: { children: (csrfToken: string, refresh
         </section>
       </main>
     </>
+  );
+}
+
+function SignedInShell({ children, endingSession, signOutFailed, onSignOut }: {
+  children: ReactNode;
+  endingSession: boolean;
+  signOutFailed: boolean;
+  onSignOut: () => void;
+}) {
+  const [rsvp, setRsvp] = useState(false);
+
+  return (
+    <div className={rsvp ? 'rsvp-session' : undefined}>
+      <header className="access-header">
+        <div className="access-shell session-toolbar">
+          {rsvp ? <span className="rsvp-brand"><img src={mascot} alt="" width={32} height={32} />มาจอย</span>
+            : <span>Gathering</span>}
+          <button type="button" className="session-logout" disabled={endingSession} onClick={onSignOut}>
+            {endingSession ? 'กำลังออกจากระบบ' : 'ออกจากระบบ'}
+          </button>
+        </div>
+      </header>
+      {signOutFailed && <p className="access-shell" role="alert">ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง</p>}
+      <main className="access-shell"><RsvpTheme.Provider value={setRsvp}>{children}</RsvpTheme.Provider></main>
+    </div>
   );
 }

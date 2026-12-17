@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { quantityNumber, RsvpQuantity } from './rsvp-quantity.tsx';
 import { foodAmount, formatSatang, type FoodAmount, type OwnResponseView, type ResponseMenuItem } from '../shared/event-response.ts';
 
@@ -48,8 +49,10 @@ function lineAmount(price: string | null, quantity: number) {
 
 export function Amount({ amount }: { amount: FoodAmount | null }) {
   let label: string | undefined;
-  if (amount?.totalAmount != null) label = 'ยอดรวม ' + baht(amount.totalAmount);
-  else if (amount?.knownSubtotal != null) label = 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' ยังไม่ใช่ยอดทั้งหมด';
+  if (amount?.totalAmount != null) return <p className="rsvp-food-amount">
+    <span>ยอดรวม</span>{' '}<span>{baht(amount.totalAmount)}</span>
+  </p>;
+  if (amount?.knownSubtotal != null) label = 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' ยังไม่ใช่ยอดทั้งหมด';
   else if (amount) label = 'ยังไม่ระบุราคาอาหารที่เลือก';
   return <p className={amount?.hasUnknownPrice ? 'rsvp-food-warning' : 'rsvp-food-amount'}>{label}</p>;
 }
@@ -81,6 +84,19 @@ export function SavedFood({ food }: { food: ResponseFood }) {
   );
 }
 
+function OrderSummary({ children }: { children: ReactNode }) {
+  return (
+    <section className="rsvp-stack rsvp-order-summary" aria-labelledby="rsvp-order-summary">
+      <h3 id="rsvp-order-summary">สรุปรายการอาหาร</h3>
+      {children}
+    </section>
+  );
+}
+
+export function EmptyOrderSummary() {
+  return <OrderSummary><p className="rsvp-muted">ยังไม่ได้เลือกอาหาร</p></OrderSummary>;
+}
+
 export function FoodFields({ lines, disabled, readOnlyDraft, invalidId, onChange }: {
   lines: FoodLine[];
   disabled: boolean;
@@ -104,7 +120,10 @@ export function FoodFields({ lines, disabled, readOnlyDraft, invalidId, onChange
         const unavailableId = item.isActive ? undefined : id + '-unavailable';
         return (
           <div className="rsvp-stack rsvp-food-item" key={item.id}>
-            <RsvpQuantity id={id} label={'จำนวน' + item.name + ' · ' + (item.price === null ? 'ยังไม่ระบุราคา' : baht(item.price))}
+            <RsvpQuantity id={id} label={<>
+              จำนวน{item.name}<span className="sr-only"> · </span>
+              <span className="rsvp-item-price">{item.price === null ? 'ยังไม่ระบุราคา' : baht(item.price)}</span>
+            </>}
               stepLabel={'จำนวน' + item.name} value={quantity} max={maximum}
               invalid={Boolean(quantityError || invalidId === item.id)}
               describedBy={[unavailableId, id + '-error', invalidId === item.id ? 'rsvp-message-text' : undefined].filter(Boolean).join(' ')}
@@ -130,13 +149,15 @@ export function FoodFields({ lines, disabled, readOnlyDraft, invalidId, onChange
       {lines.some(({ value }) => value !== null && value > 0) && (
         <p className="rsvp-muted" id="rsvp-note-visibility">มีเพียงคุณและผู้จัดนัดหมายที่เห็นหมายเหตุนี้</p>
       )}
-      <section className="rsvp-stack rsvp-order-summary" aria-labelledby="rsvp-order-summary">
-        <h3 id="rsvp-order-summary">สรุปรายการอาหาร</h3>
+      <OrderSummary>
         {!invalid && selections.length > 0 && (
           <ul className="rsvp-food-history">
             {selections.map(({ item, quantity, notes, price }) => (
               <li key={item.id}>
-                <p>{item.name} × {quantity} · {lineAmount(price, quantity)}</p>
+                <div className="rsvp-saved-line">
+                  <span>{item.name} × {quantity}</span>
+                  <span><span className="sr-only"> · </span>{lineAmount(price, quantity)}</span>
+                </div>
                 {notes.trim() && <p className="rsvp-muted">หมายเหตุ {notes.trim()}</p>}
               </li>
             ))}
@@ -145,11 +166,11 @@ export function FoodFields({ lines, disabled, readOnlyDraft, invalidId, onChange
         <p role="status" aria-atomic="true" className={amount.hasUnknownPrice && !invalid ? 'rsvp-food-warning' : 'rsvp-food-amount'}>
           {invalid ? 'แก้ไขจำนวนอาหารเพื่อดูยอดรวม'
             : selections.length === 0 ? 'ยังไม่ได้เลือกอาหาร'
-              : amount.totalAmount !== null ? 'รวมค่าอาหาร ' + baht(amount.totalAmount)
+              : amount.totalAmount !== null ? <><span>รวมค่าอาหาร</span>{' '}<span>{baht(amount.totalAmount)}</span></>
                 : amount.knownSubtotal !== null ? 'ยอดเฉพาะรายการที่ทราบราคา ' + baht(amount.knownSubtotal) + ' · ยอดยังไม่ครบ'
                   : 'ยังไม่ระบุราคา'}
         </p>
-      </section>
+      </OrderSummary>
     </fieldset>
   );
 }

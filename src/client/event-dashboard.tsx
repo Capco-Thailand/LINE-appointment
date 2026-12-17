@@ -137,7 +137,7 @@ function ParticipantList({ items }: { items: Participant[] }) {
           <ParticipantAvatar name={person.displayName} picture={person.pictureUrl} />
           <div className="attendee-row-content">
             <strong>{person.displayName}</strong>
-            <p className="dashboard-muted">{rsvpLabels[person.rsvpStatus]}
+            <p className="dashboard-muted attendee-status" data-attendance={person.rsvpStatus}>{rsvpLabels[person.rsvpStatus]}
               {person.rsvpStatus === 'GOING' && ` · ผู้ติดตาม ${count(BigInt(person.guestCount) - 1n)} คน`}
             </p>
             {(person.updatedAt || !!person.foodOrders?.length) && (
@@ -494,97 +494,91 @@ export function EventDashboardView({ eventId, refreshSession, unavailable }: {
       {page ? (
         <>
           <EventHeader facts={page} refresh={refresh} />
-          <EventViewNavigation eventPath={eventPath} homePath={homePath} view="attendees" />
+          <EventViewNavigation eventPath={eventPath} homePath={homePath} view="attendees">
+            <section className="dashboard-stack" aria-label="ภาพรวม">
+              <AttendeeTotals summary={page.summary} />
+              <p>ตอบแล้ว {count(page.summary.responseAccountCount)} บัญชี</p>
+              {page.food && <p>จำนวนอาหารทั้งหมด {count(page.food.totalQuantity)} รายการ</p>}
+              <p className="dashboard-muted">ข้อมูลล่าสุด <DashboardTime value={page.snapshotAt} /></p>
+              {summaryCopy('event')}
+            </section>
+            <section className="dashboard-stack" aria-label="รายละเอียด">
+              <div className="dashboard-actions dashboard-section-controls" role="group" aria-label="เลือกข้อมูลสรุป">
+                {(Object.keys(tabs) as DashboardTab[]).filter((key) => key === 'participants' || page[key]).map((key) => (
+                  <button type="button" key={key} className={activeTab === key ? 'home-action home-primary' : 'home-action'}
+                    ref={key === 'participants' ? participantTab : undefined} aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => {
+                      if (activeTab !== key) clearCopy();
+                      setTab(key);
+                    }}>
+                    {tabs[key]}
+                  </button>
+                ))}
+              </div>
+              {copy?.result.status === 'unavailable' && <p className="access-notice" role="status">{copyFeedback.unavailable}</p>}
+              <section className="dashboard-stack" id="dashboard-participants" aria-labelledby="dashboard-participants-title" hidden={activeTab !== 'participants'}>
+                <h3 id="dashboard-participants-title">ผู้เข้าร่วม</h3>
+                <div className="dashboard-actions attendee-filters" role="group" aria-label="กรองคำตอบ">
+                  {filterOptions.map(([key, label]) => (
+                    <button type="button" className="home-action" key={key} data-filter={key} aria-pressed={filter === key}
+                      onClick={() => {
+                        if (filter === key) return;
+                        setFilter(key);
+                        load({ ...firstRequest, section: 'participants', filter: key });
+                      }}>
+                      {label} ({count(page.summary[filterCounts[key]])})
+                    </button>
+                  ))}
+                </div>
+                <p className="dashboard-muted attendee-feedback" role="status" tabIndex={-1}
+                  aria-label="สถานะรายชื่อผู้ตอบรับ" ref={participantStatus}>{attendeeMessage}</p>
+                {attendeeFailure && <p className="access-notice" role="alert">โหลดรายชื่อไม่สำเร็จ ลองอีกครั้ง</p>}
+                <ParticipantList items={attendeeEmpty ? [] : attendees?.items ?? []} />
+                <DashboardPager page={attendeeEmpty ? undefined : attendees} name="เปลี่ยนหน้าผู้เข้าร่วม" busy={busy}
+                  onPage={(list, direction) => turnPage(list, 'participants', direction)}
+                  retry={attendeeFailure && (() => {
+                    participantStatus.current?.focus();
+                    load(attendeeFailure);
+                  })} />
+                {summaryCopy('participants')}
+              </section>
+              {page.food && (
+                <section className="dashboard-stack" id="dashboard-food" aria-labelledby="dashboard-food-title" hidden={activeTab !== 'food'}>
+                  <h3 id="dashboard-food-title">อาหาร</h3>
+                  <DashboardFood food={page.food} />
+                  {summaryCopy('food')}
+                </section>
+              )}
+              {page.payments && (
+                <section className="dashboard-stack" id="dashboard-payments" aria-labelledby="dashboard-payments-title" hidden={activeTab !== 'payments'}>
+                  <h3 id="dashboard-payments-title">การชำระเงิน</h3>
+                  <DashboardPayments payments={page.payments} going={page.summary.goingAccountCount}
+                    items={page.summary.goingAccountCount ? paymentPage?.items ?? [] : []} />
+                  <p className="dashboard-muted attendee-feedback" role="status" ref={paymentStatus} tabIndex={-1}>
+                    {paymentBusy ? 'กำลังโหลดรายชื่อ…'
+                      : paymentFailure && paymentPage?.items.length ? 'แสดงรายชื่อล่าสุดที่โหลดสำเร็จ'
+                      : request.section === 'payments' && status === 'ready' && `โหลดรายชื่อหน้า ${count(paymentPage?.cursors.length ?? 1)} แล้ว`}
+                  </p>
+                  {paymentFailure && <p className="access-notice" role="alert">โหลดรายชื่อไม่สำเร็จ ลองอีกครั้ง</p>}
+                  <DashboardPager page={paymentPage} name="เปลี่ยนหน้าการชำระเงิน" busy={busy}
+                    onPage={(list, direction) => turnPage(list, 'payments', direction)}
+                    retry={paymentFailure && (() => {
+                      paymentStatus.current?.focus();
+                      load(paymentFailure);
+                    })} />
+                  {summaryCopy('payments')}
+                </section>
+              )}
+            </section>
+          </EventViewNavigation>
         </>
-      ) : <section className="dashboard-panel dashboard-stack">
+      ) : <section className="dashboard-panel dashboard-stack" aria-labelledby="dashboard-overview">
         <div className="dashboard-actions">
           <EventRefresh {...refresh} />
           <Link className="home-action" to={eventPath} state={{ homePath }}>คำตอบของคุณ</Link>
         </div>
         <EventRefreshFeedback {...refresh} />
-      </section>}
-      <section className="dashboard-panel dashboard-stack" aria-labelledby="dashboard-overview">
         <h2 id="dashboard-overview">ภาพรวม</h2>
-        {page && (
-          <>
-            <AttendeeTotals summary={page.summary} />
-            <p>ตอบแล้ว {count(page.summary.responseAccountCount)} บัญชี</p>
-            {page.food && <p>จำนวนอาหารทั้งหมด {count(page.food.totalQuantity)} รายการ</p>}
-            <p className="dashboard-muted">ข้อมูลล่าสุด <DashboardTime value={page.snapshotAt} /></p>
-          </>
-        )}
-        {page && summaryCopy('event')}
-      </section>
-      {page && (
-        <section className="dashboard-panel dashboard-stack" aria-labelledby="dashboard-details">
-          <h2 id="dashboard-details">รายละเอียด</h2>
-          <div className="dashboard-actions" role="group" aria-label="เลือกข้อมูลสรุป">
-            {(Object.keys(tabs) as DashboardTab[]).filter((key) => key === 'participants' || page[key]).map((key) => (
-              <button type="button" key={key} className={activeTab === key ? 'home-action home-primary' : 'home-action'}
-                ref={key === 'participants' ? participantTab : undefined} aria-pressed={activeTab === key} aria-controls={`dashboard-${key}`} onClick={() => {
-                  if (activeTab !== key) clearCopy();
-                  setTab(key);
-                }}>
-                {tabs[key]}
-              </button>
-            ))}
-          </div>
-          {copy?.result.status === 'unavailable' && <p className="access-notice" role="status">{copyFeedback.unavailable}</p>}
-          <section className="dashboard-stack" id="dashboard-participants" aria-labelledby="dashboard-participants-title" hidden={activeTab !== 'participants'}>
-            <h3 id="dashboard-participants-title">ผู้เข้าร่วม</h3>
-            <div className="dashboard-actions attendee-filters" role="group" aria-label="กรองคำตอบ">
-              {filterOptions.map(([key, label]) => (
-                <button type="button" className="home-action" key={key} aria-pressed={filter === key}
-                  onClick={() => {
-                    if (filter === key) return;
-                    setFilter(key);
-                    load({ ...firstRequest, section: 'participants', filter: key });
-                  }}>
-                  {label} ({count(page.summary[filterCounts[key]])})
-                </button>
-              ))}
-            </div>
-            <p className="dashboard-muted attendee-feedback" role="status" tabIndex={-1}
-              aria-label="สถานะรายชื่อผู้ตอบรับ" ref={participantStatus}>{attendeeMessage}</p>
-            {attendeeFailure && <p className="access-notice" role="alert">โหลดรายชื่อไม่สำเร็จ ลองอีกครั้ง</p>}
-            <ParticipantList items={attendeeEmpty ? [] : attendees?.items ?? []} />
-            <DashboardPager page={attendeeEmpty ? undefined : attendees} name="เปลี่ยนหน้าผู้เข้าร่วม" busy={busy}
-              onPage={(list, direction) => turnPage(list, 'participants', direction)}
-              retry={attendeeFailure && (() => {
-                participantStatus.current?.focus();
-                load(attendeeFailure);
-              })} />
-            {summaryCopy('participants')}
-          </section>
-          {page.food && (
-            <section className="dashboard-stack" id="dashboard-food" aria-labelledby="dashboard-food-title" hidden={activeTab !== 'food'}>
-              <h3 id="dashboard-food-title">อาหาร</h3>
-              <DashboardFood food={page.food} />
-              {summaryCopy('food')}
-            </section>
-          )}
-          {page.payments && (
-            <section className="dashboard-stack" id="dashboard-payments" aria-labelledby="dashboard-payments-title" hidden={activeTab !== 'payments'}>
-              <h3 id="dashboard-payments-title">การชำระเงิน</h3>
-              <DashboardPayments payments={page.payments} going={page.summary.goingAccountCount}
-                items={page.summary.goingAccountCount ? paymentPage?.items ?? [] : []} />
-              <p className="dashboard-muted attendee-feedback" role="status" ref={paymentStatus} tabIndex={-1}>
-                {paymentBusy ? 'กำลังโหลดรายชื่อ…'
-                  : paymentFailure && paymentPage?.items.length ? 'แสดงรายชื่อล่าสุดที่โหลดสำเร็จ'
-                  : request.section === 'payments' && status === 'ready' && `โหลดรายชื่อหน้า ${count(paymentPage?.cursors.length ?? 1)} แล้ว`}
-              </p>
-              {paymentFailure && <p className="access-notice" role="alert">โหลดรายชื่อไม่สำเร็จ ลองอีกครั้ง</p>}
-              <DashboardPager page={paymentPage} name="เปลี่ยนหน้าการชำระเงิน" busy={busy}
-                onPage={(list, direction) => turnPage(list, 'payments', direction)}
-                retry={paymentFailure && (() => {
-                  paymentStatus.current?.focus();
-                  load(paymentFailure);
-                })} />
-              {summaryCopy('payments')}
-            </section>
-          )}
-        </section>
-      )}
+      </section>}
       <div className="dashboard-actions">
         {page?.viewerRole === 'organizer' && !terminal &&
           <Link className="home-action" to={eventPath + '/manage'} state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}

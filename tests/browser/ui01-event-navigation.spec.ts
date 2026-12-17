@@ -75,7 +75,7 @@ test('UI01 shares event facts and navigation', async ({ page, line, authDb }, in
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
   await expect(page).toHaveURL(eventPath);
   await expect(card(page)).toBeVisible();
-  await expect(page.getByRole('banner').getByText('Gathering', { exact: true })).toBeVisible();
+  await expect(page.getByRole('banner').getByText('มาจอย', { exact: true })).toBeVisible();
   await expect(card(page).getByText(event.description, { exact: true })).toBeVisible();
   const facts = async (hasRestaurant = false) => {
     await expect(card(page).getByRole('heading', { name: event.title, level: 1 })).toBeVisible();
@@ -89,7 +89,7 @@ test('UI01 shares event facts and navigation', async ({ page, line, authDb }, in
   await expect(viewLink(page, responseLabel)).toHaveAttribute('href', eventPath);
   const responseLink = viewLink(page, responseLabel);
   await expect(responseLink).toHaveAttribute('aria-current', 'page');
-  await expect(responseLink).toHaveCSS('text-decoration-line', 'underline');
+  await expect(responseLink).toHaveCSS('border-bottom-color', 'rgb(10, 138, 68)');
   const activeBackground = await responseLink.evaluate((link) => getComputedStyle(link).backgroundColor);
   await responseLink.hover();
   await expect(responseLink).toHaveCSS('background-color', activeBackground);

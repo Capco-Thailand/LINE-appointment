@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 export function quantityNumber(value: string) {
   const number = Number(value);
@@ -7,7 +7,7 @@ export function quantityNumber(value: string) {
 
 export function RsvpQuantity({ id, label, stepLabel, value, max, onChange, disabled, invalid, describedBy, inputRef }: {
   id: string;
-  label: string;
+  label: ReactNode;
   stepLabel: string;
   value: string;
   max: number;
