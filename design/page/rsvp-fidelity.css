@@ -48,7 +48,7 @@ html[data-rsvp-appearance="ui05"] {
 [data-rsvp-appearance] .topbar .button {
   background: transparent;
   border-color: transparent;
-  color: var(--accent);
+  color: var(--accent-hover);
   padding-inline: 0;
 }
 
@@ -121,6 +121,7 @@ html[data-rsvp-appearance="ui05"] {
 [data-rsvp-appearance] #attendance .actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+  align-items: stretch;
   gap: .5rem;
 }
 
