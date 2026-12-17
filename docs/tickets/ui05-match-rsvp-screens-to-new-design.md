@@ -4,7 +4,7 @@
 
 **Labels:** Pending project label confirmation
 
-**GitHub Issue:** Pending ticket/UX PR merge
+**GitHub Issue:** [#88](https://github.com/Capco-Thailand/LINE-appointment/issues/88)
 
 **Product context:** [RSVP management](../../customer-requirement/PRD.md#88-rsvp-management) · [Participant dashboard](../../customer-requirement/PRD.md#102-participant-dashboard)
 
