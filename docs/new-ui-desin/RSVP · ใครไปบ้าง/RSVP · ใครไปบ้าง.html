@@ -1,0 +1,2148 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSVP · ใครไปบ้าง</title>
+<style>
+/* Adaptive frame wrapper */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-width: 280px; }
+body { padding: clamp(0px, 2vw, 24px); overflow-x: hidden; }
+.responsive-shell { width: 100%; max-width: 360px; margin-inline: auto; }
+[data-layout] { min-width: 0; }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+@media (max-width: 768px) {
+  body { padding: 0; }
+  [data-layout="horizontal"] { max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* RSVP · ใครไปบ้าง · FRAME */
+.layer-1 {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 844px;
+  flex-direction: column;
+  align-items: flex-start;
+  background: var(--color-canvas, #F4F2EA);
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: min-content;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  overflow: hidden;
+}
+
+/* Page / Lunch RSVP · INSTANCE */
+.layer-2 {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 844px;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  background: var(--neutral-gray-50, #F8F8F8);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Navigation · FRAME */
+.layer-3 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Molecules / App header · INSTANCE */
+.layer-4 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-16, 16px);
+  align-items: center;
+  gap: var(--space-10, 10px);
+  align-self: stretch;
+  background: var(--color-selected, #CAE7D3);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.77778cqw, 10px);
+  padding: clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Frame 2 · FRAME */
+.layer-5 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  background: #CAE7D3;
+  position: relative;
+  width: 10%;
+  max-width: 10%;
+  height: 56.25%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.77778cqw, 10px);
+  padding: 0px 0px 0px 0px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* image 2 · RECTANGLE */
+.layer-6 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  aspect-ratio: 1/1;
+  background: url(<path-to-image>) lightgray 50% / cover no-repeat;
+  position: relative;
+  width: 88.88889%;
+  max-width: 88.88889%;
+  height: 88.88889%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAABtJJREFUeAHtVntQVNcZ/333sbvAwi7LQxBQRANURMQHaKxAihGTWGPNa0zNA5tJqkKc2mJeTURrOsm042TMJBmTxsRMoxnNWMYHJIhRbBUVUITGGoGKIjjyXB6L+7r39NxdoD42GpL8kT/8Zvbuvfc7557f+X3f9/sOcMd+uBHu2A+wkdM3xWyGAYsEqNEqWC06+r5EAxz4niaNaPRMc+zCGONXq1LHjk3sOIYam4iC+qDGM/5+qai9YrvVVHcB7hcFtNCbOP29ARgF9vIH85LHhvY2gAwqRepV5ozD+If7xYUKsN3XHKUAq1QVZznVmW4FJTf6BYzABtzCye2HD0Jpb/SE7pJTxJbL8gVFYkd9jWc8xIKIPSTgAcGNTXKVuQYzTNlICwwZGjMiBlTGzqyu9zt1xUmp4/1U2tspY1+79Al3iL7GK2twGG7USn/FSiE9+KUXHlu6ZlZiUlBJ5fGOv2FXnnKiZ+d3SUJCmmmZFBK80i/MkuLUc8yypO2N4HKBMTC1rQusp79csV1dh0pr+bWT21bAGF5tyvlz7vIdufMeoKNnvsbCWXOwqLCgYd+BpkniLZeebAwXE8wlMT+fuTJ/xfORD957PzX3dVOnrY9IFkE6HUivI8FiIiEiNJYE4SkYnf6sxVE29Im/dE+gzPTEXctyFliefHP9+U27d6zNmjJ1vkHSW0r/U7bl20MwxRwrBvvvz3r0obglOb+kz8pLcfTrGi0MWmzhvXAiiDgLWrQJUkwkKQGGAojnjWpFdx6mBYZOiQ8uefa+hXGXOtoxYHc4sidPX50xcTJt3rPrPHTWFskn5YWc4EOGvaZpyeMXZ89n67a9j3Zr95DXKx5Mu2GDr2jYJ4YEE2Jdy1VFLU+Oi19SVPjGtMN1tbhqtyM6PCzxw9Uv4719Rfi8/MAGHIfbZw4IacGvyElx68liJn+9AQNOO1ivDazPBgvPt5TIMYgItjBBBfqcV6nV2oXqS+fBLEEQLGYPElftN7YPnl0VkJ4wCRs+3XI4/1cPzxk3ajS1dnVh3pq81zu/an5VW+tmBrLCjKIh4Dfa4tqjraMTETY3e+buX+DX2Tk0JjxSY5szwK4D3zMwgL3Hj6Bwx8esNTSIhBCT/+yJyWxz8W7w0i0MNZu/DA4Mkj/6YvdHfPHXhubdnIQR+hwpNmo5+RugZXdeUhqKXlxPWZOnktPlRoDBcJN+v7tnF2RRxH0zZuLxjGwqLStDu6DQpMBQPJY5l+6Kinry+QcfEd8u2tlR/enxOdfOvQmAEGV4RRwXncIzBi+mZmDDU89BFARPzs3Iz9X+KC1h4vB4p9uFVz9+n/sZy4iJJn9eGUmxE7D1yAFWcboGOpIgCaCyU1XOrfuL32At9n99O4CZIXNlWc4jk9EUw9vLzhfWEXW3gZ09AVIVmCLG0r1T07DxH59hXORoXOpow9b9X+Cd/D8gMzyEqKoUuHIRY9LuQfGhg3h0dgatXZpLDZcvszWb335aPdH93o0blq5dfMMTy0pfWvI0Cj58lxmkQVdbM4h/FDo/PDF3vhZ7LJu3ABs/3wZzoBG/W7TEQz8so4CYBMAUxllxI8wYiD8+nosLbW34ZH+xJtdH4MOGAQhMufu3CxZ7qFYUhexM9WZZwnSwMQm8+QR46l2r+9hREdi0YvX1X9IZgKRZnvlv7fw7Xs99jrTQ5b+zsf9AXeU9OGq94AvAcAjESL3cZR9YOj0+gRbPzsLFtitU01iPUcEh0PkbIYperJ4CgFd8rLZ+tHZ14JvmizjZeA57jv0Tm/cWsbqmRkqJuwt/4kCKGk7LqnXgHFrsVb4ADCe0MMvymjRxwtow3lfTomJx1eWmsqazTNN7zilPJTCDTk8Sb29Ong8OxcUUjQ5Bk2SZ/yQvP3odZ0NivA0S+Hu1tQ1qQ/MzSpV1yy0BYHZoguBnKJFGh8dybeeUCP8fwbyKx4aGD4bCq8deNmhQIlUnB8xFS+0f4CrVX8msPW8pJ3p9nhWuBzD4LKZbHmLEUvlOZsDPEE+yFENa9xMEwvCagzcKLz43v/ATB1dJBodjO9en/xKxcwopJajo7cJt7PbtONUYJvgbDsqpiT/j+k+uf9c36xz2TDuXBkERVsrJE34PUyBcdQ29aqd1Oqp7GjECu/WB5BEeiG5TpTQuOgZcYHg+8F06D9qPWZs86NPNdUxReE9iJMfHBLlb9BUKXCmoHriMHwVAvTmQwoTRxCtS7eoBa+9WBZeyTR10K0wpRlNrF0/DEE/VOlx6yDo9P7zhu9rtQ8BPwjzcc/hP0Il00lnRXXejX+T9U1FVP7hwCKd81/sd+8na/wCjgK1f7CgqcAAAAABJRU5ErkJggg==");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Brand name · TEXT */
+.layer-7 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Atoms / Button · INSTANCE */
+.layer-8 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 10px 0 10px var(--space-12, 12px);
+  justify-content: flex-end;
+  align-items: center;
+  flex: 1 0 0;
+  border-radius: var(--radius-12, 12px);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 2.77778cqw, 10px) 0px clamp(0px, 2.77778cqw, 10px) clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-end;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-9 {
+  box-sizing: border-box;
+  color: var(--color-primary-strong, #087E3D);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Page sections · FRAME */
+.layer-10 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 18px var(--space-16, 16px) var(--space-16, 16px) var(--space-16, 16px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12, 12px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: clamp(0px, 5cqw, 18px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Event · FRAME */
+.layer-11 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Organisms / Event summary · INSTANCE */
+.layer-12 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-16, 16px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12, 12px);
+  align-self: stretch;
+  border-radius: var(--radius-20, 20px);
+  border: 1px solid var(--gray-200, #DDE3DE);
+  background: var(--neutral-white, #FFF);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Status and refresh · FRAME */
+.layer-13 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: 0px 0px 0px 0px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Atoms · INSTANCE */
+.layer-14 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 4px var(--space-8, 8px);
+  align-items: flex-start;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--color-border, #C9DECE);
+  background: var(--color-subtle, #E5F3E9);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 1.11111cqw, 4px) clamp(0px, 2.22222cqw, 8px) clamp(0px, 1.11111cqw, 4px) clamp(0px, 2.22222cqw, 8px);
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Label · TEXT */
+.layer-15 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 12px;
+  font-size: clamp(8px, 3.33333cqw, 12px);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Refresh · โหลดข้อมูลล่าสุด · FRAME */
+.layer-16 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Refresh button · FRAME */
+.layer-17 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-8, 8px);
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-8, 8px);
+  border: 1px solid var(--gray-200, #DDE3DE);
+  background: var(--color-white, #FFF);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 2.22222cqw, 8px) clamp(0px, 2.22222cqw, 8px) clamp(0px, 2.22222cqw, 8px) clamp(0px, 2.22222cqw, 8px);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Refresh icon · FRAME */
+.layer-18 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 50%;
+  max-width: 50%;
+  height: 50%;
+}
+
+/* Generated icon · FRAME */
+.layer-19 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-20 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* refresh · GROUP */
+.layer-21 {
+  box-sizing: border-box;
+  position: absolute;
+  left: 18.75044%;
+  width: 62.81206%;
+  top: 18.75536%;
+  height: 62.50008%;
+}
+
+/* Vector · VECTOR */
+.layer-22 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 29.85166%;
+  width: 100%;
+  top: 30.00853%;
+  height: 100%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAUNJREFUeAGNUVFOwkAQnVlWpcbEHgFu0Bu4Rg7ADagnMH4I6R98EcOHeALKDfw0AaTeoNwAb9APi4V0O85W1mDSGF7SbLrz3szbNwh7uH3lZo68E4g+ADXMHQFEpItpFryF9WFLAeRrNIX6UDWEqC0BsQEICQJ9AGHCgisrZKJCgndhOlsyFvR8mubN9GHhaZ37hmgEhmydyK0jfDSdNQzSYNG3hVoNXDogWrBl0eEz2QTz/mEh7UZxoWWTrU3/CPjz2NsKKpAFr+tNb+Yj4C0irQqAF2m6E+Il/IO0Owv5CMsJhBBzDp55PBwBIfYet46cVBFM5OePN237X+7BGbWW/A71sygYZME8Khd5Jj3uODGRCw3Xn3xfCtwn5e52J2NA6lRNIYL7r958/DvB4mLUUqSpzWF7PC3hFcdFIUOTluV8AypzfpGo5SlPAAAAAElFTkSuQmCC");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Event heading · FRAME */
+.layer-23 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8, 8px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.22222cqw, 8px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Event icon · INSTANCE */
+.layer-24 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 8.16327%;
+  max-width: 8.16327%;
+  height: 85.71429%;
+}
+
+/* Generated icon · FRAME */
+.layer-25 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-26 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* calendar · GROUP */
+.layer-27 {
+  box-sizing: border-box;
+  position: absolute;
+  left: 16.66667%;
+  width: 66.66667%;
+  top: 16.66667%;
+  height: 66.66667%;
+}
+
+/* Vector · VECTOR */
+.layer-28 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 25%;
+  width: 100%;
+  top: 34.375%;
+  height: 90.625%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAARCAYAAADQWvz5AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAMlJREFUeAHtlE0OwVAUhc95bQSR6A5Ygh1owsCMHWARiBkjwcQOdAmGEhLsgBWoHZj4iVSvVxLzR4f9kvdzb3K+2b10Bq7zyFgzkHUADgwQEV9A795bD5kdVzwtaZJygPBsJAIL+i6Gz7BtRxLd8K+ddQmGpEe1orKCI6kaKmookRN+4N5f+u884SjERCJKRLGJhMzjT2whthRxs5PKXBuNRkVny9EbAgtbArtN67nRdQuEEfycXeoWeN9oblp1YYjotXPprvbR/wUhRD5HeQyuDQAAAABJRU5ErkJggg==");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Vector · VECTOR */
+.layer-29 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 50%;
+  width: 50%;
+  top: 25%;
+  height: 18.75%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAFCAYAAAB8ZH1oAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAEVJREFUeAGNirsNABAYBr8flSk0BjCDGE5pHIlVhEHEo6AjccU1d1x6W4TTqqUcceF0BqKlbvBid4ZPvkdBGKGD6ms4fQLORBForp6BtAAAAABJRU5ErkJggg==");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Vector · VECTOR */
+.layer-30 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 25%;
+  width: 100%;
+  top: 62.5%;
+  height: 0%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAACCAYAAABVGIzMAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAADFJREFUeAGlxkEVABAURNF5jpUUIuggnZ0qEjmKGDr8u7qU0begKsBOM4PWf1OAdc8DDoAILgxq8kQAAAAASUVORK5CYII=");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Vector · VECTOR */
+.layer-31 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 56.25%;
+  width: 37.5%;
+  top: 78.125%;
+  height: 25%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAHJJREFUeAF1jb0RQEAUhPc9Ak6iBCUowcxRByVIZUTmRDqgBAWYMSpRg0TG+YkwbLDBfrO7hA9ZZeAxG4OG0fEfBJFH2zazUHISlWzeECuKJetzE+AR0ImtQpeg/Ts8S3SaUFEL0vH1cYMPOZWsj5X0ne83eSOTQf9TtwAAAABJRU5ErkJggg==");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Event title · TEXT */
+.layer-32 {
+  box-sizing: border-box;
+  flex: 1 0 0;
+  align-self: stretch;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 18px;
+  font-size: clamp(8px, 5cqw, 18px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 28px /* 155.556% */;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  flex-grow: 1;
+  flex-basis: 0;
+  align-self: stretch;
+}
+
+/* Event date · FRAME */
+.layer-33 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-0, 0);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Date label · TEXT */
+.layer-34 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Date value · TEXT */
+.layer-35 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Event date · FRAME */
+.layer-36 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-0, 0);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Date label · TEXT */
+.layer-37 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Date value · TEXT */
+.layer-38 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendees · FRAME */
+.layer-39 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Organisms / Attendee list · INSTANCE */
+.layer-40 {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 372px;
+  padding: var(--space-16, 16px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12, 12px);
+  align-self: stretch;
+  border-radius: var(--radius-20, 20px);
+  border: 1px solid var(--gray-200, #DDE3DE);
+  background: var(--neutral-white, #FFF);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Molecules / Response tabs · INSTANCE */
+.layer-41 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Atoms / Tab · INSTANCE */
+.layer-42 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1 0 0;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Tab label · FRAME */
+.layer-43 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-10, 10px) var(--space-16, 16px);
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 2.77778cqw, 10px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 2.77778cqw, 10px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-44 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Selected indicator · RECTANGLE */
+.layer-45 {
+  box-sizing: border-box;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 8.33333%;
+  align-self: stretch;
+}
+
+/* Atoms / Tab · INSTANCE */
+.layer-46 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1 0 0;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Tab label · FRAME */
+.layer-47 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-10, 10px) var(--space-16, 16px);
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 2.77778cqw, 10px) clamp(0px, 4.44444cqw, 16px) clamp(0px, 2.77778cqw, 10px) clamp(0px, 4.44444cqw, 16px);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-48 {
+  box-sizing: border-box;
+  color: var(--color-primary-strong, #087E3D);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Selected indicator · RECTANGLE */
+.layer-49 {
+  box-sizing: border-box;
+  align-self: stretch;
+  background: var(--color-primary, #0A8A44);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 8.33333%;
+  align-self: stretch;
+}
+
+/* People heading · FRAME */
+.layer-50 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8, 8px);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.22222cqw, 8px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* People icon · INSTANCE */
+.layer-51 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 22.42991%;
+  max-width: 22.42991%;
+  height: 85.71429%;
+}
+
+/* Generated icon · FRAME */
+.layer-52 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-53 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* primary-person · GROUP */
+.layer-54 {
+  box-sizing: border-box;
+  position: absolute;
+  left: 16.14583%;
+  width: 42.70833%;
+  top: 17.70833%;
+  height: 65.625%;
+}
+
+/* Vector · VECTOR */
+.layer-55 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 60.97561%;
+  width: 53.65854%;
+  top: 26.98413%;
+  height: 34.92063%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAANFJREFUeAE1j0/OAUEQxV/N9PfPt5kjiAtoJzBiDjBLt2AjYoWNxIojcAKxIyFhZ2dtI+0QpCVNqZLMSypd6ffLqyqCqDRu5myoTUDKzI5Bc9/bjtSL1YShJRESIj4D0a/0uckqSdheNpGYAyVfwdRu3Z19PeMGQE6gTjJMk0g8S4yD76+dgp+XeaF9+DFWgSsTqkqjELH9ADDOMGMmcdPHX3wqTbKFwHXxUqmVpsWyyPErq5AoByGVS8pSh+97aPm981Sk6ojwb2wIwfn+3hX/b7a6ThUO9I+ZAAAAAElFTkSuQmCC");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Vector · VECTOR */
+.layer-56 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 37.80488%;
+  width: 100%;
+  top: 84.12698%;
+  height: 42.85714%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAJCAYAAAAGuM1UAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAANBJREFUeAGVkEvOQUEQhU9VG/zJH4kl2AFL8JpjBViCxCNGGBmQWIItGEqQsINrB3cJEgY36C7VF4lICF/S6crpqj59mnDnb1TKGZKKMJcBSd/lQOvAWTuMepvQCxQ3j0t9FgxwU/Yk2PlSCBkIUr52eh51V0P6HxXqYngmoFAdGsf2aoMnkpNixTqeeldnkWeX4Fp8mzX512bPobWen4FqbG7QZ7XP6dpGvUWIN5w7y8Dn0fdnGV+iefa6pb4eePDzQIJAjRP5//7MRahpNMMVNl5HJRvsQpwAAAAASUVORK5CYII=");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* second-person · GROUP */
+.layer-57 {
+  box-sizing: border-box;
+  position: absolute;
+  left: 61.45833%;
+  width: 22.39583%;
+  top: 21.875%;
+  height: 57.29167%;
+}
+
+/* Vector · VECTOR */
+.layer-58 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 274.4186%;
+  width: 83.72093%;
+  top: 38.18182%;
+  height: 32.72727%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAcAAAAHCAYAAADEUlfTAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAKlJREFUeAE1TbERglAMffmA4tmwAhswAgUM4AY4gTR6ZyUWFsoQuoK158EKbsAIWKDeCcQENUXykvfyHkHK3UcbQ0gFegCf+q7bvtZlZdx8IDIQQMQ36QlZ9lGfjGGkDKpGTes3y2sgt7PoQmcXB0YVstR1VtaKwTzMsWGPJnlUECPULOpxZ0MLdXquLr7NrT0nqytEnLD4KNECs5/jt6aHWPPgPN7VP+IDhbM8OHXY2J0AAAAASUVORK5CYII=");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Vector · VECTOR */
+.layer-59 {
+  box-sizing: border-box;
+  stroke-width: 1.75px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 311.62791%;
+  width: 62.7907%;
+  top: 96.36364%;
+  height: 41.81818%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAAICAYAAADaxo44AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAIJJREFUeAF1zjsOgkAUheFzZoivCnfgUjCyAJeijYmdnSEWrsXexNmBSwA2ARQwlxlCyFDwNyc3X3O5y045yFgERmx7be6mgEuR+JBSuj0rHf03z+TggRjbZunF4VsAU9++xwkGfKU/CpJV1e5VCLQs/TZrxDMIW4QoPKzVD+jO+Jd7T+wk3hiGn8UAAAAASUVORK5CYII=");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Section title · TEXT */
+.layer-60 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 18px;
+  font-size: clamp(8px, 5cqw, 18px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 28px /* 155.556% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendance totals · FRAME */
+.layer-61 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8, 8px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.22222cqw, 8px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Molecules / Attendance metric · INSTANCE */
+.layer-62 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-12, 12px);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0, 0);
+  flex: 1 0 0;
+  border-radius: var(--radius-16, 16px);
+  background: var(--neutral-gray-100, #F0F0F0);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Count · TEXT */
+.layer-63 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 24px;
+  font-size: clamp(8px, 6.66667cqw, 24px);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 32px /* 133.333% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Label · TEXT */
+.layer-64 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 12px;
+  font-size: clamp(8px, 3.33333cqw, 12px);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Molecules / Attendance metric · INSTANCE */
+.layer-65 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-12, 12px);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0, 0);
+  flex: 1 0 0;
+  border-radius: var(--radius-16, 16px);
+  background: var(--neutral-gray-100, #F0F0F0);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Count · TEXT */
+.layer-66 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 24px;
+  font-size: clamp(8px, 6.66667cqw, 24px);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 32px /* 133.333% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Label · TEXT */
+.layer-67 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 12px;
+  font-size: clamp(8px, 3.33333cqw, 12px);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Molecules / Attendance metric · INSTANCE */
+.layer-68 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-12, 12px);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0, 0);
+  flex: 1 0 0;
+  border-radius: var(--radius-16, 16px);
+  background: var(--color-selected, #CAE7D3);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Count · TEXT */
+.layer-69 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 24px;
+  font-size: clamp(8px, 6.66667cqw, 24px);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 32px /* 133.333% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Label · TEXT */
+.layer-70 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 12px;
+  font-size: clamp(8px, 3.33333cqw, 12px);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Molecules / Attendance filters · INSTANCE */
+.layer-71 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8, 8px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.22222cqw, 8px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Filter tag / ทั้งหมด (2) · INSTANCE */
+.layer-72 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-6, 6px) var(--space-12, 12px);
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-primary-strong, #087E3D);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 1.66667cqw, 6px) clamp(0px, 3.33333cqw, 12px) clamp(0px, 1.66667cqw, 6px) clamp(0px, 3.33333cqw, 12px);
+  justify-content: center;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-73 {
+  box-sizing: border-box;
+  color: var(--color-white, #FFF);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Filter with icon / ไป (2) · FRAME */
+.layer-74 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 0 var(--space-12, 12px);
+  align-items: center;
+  gap: var(--space-6, 6px);
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--gray-300, #C4CDC6);
+  background: var(--color-white, #FFF);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px clamp(0px, 3.33333cqw, 12px) 0px clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Going check icon · FRAME */
+.layer-75 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 19.27711%;
+  max-width: 19.27711%;
+  height: 44.44444%;
+}
+
+/* Generated icon · FRAME */
+.layer-76 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-77 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* checkmark · VECTOR */
+.layer-78 {
+  box-sizing: border-box;
+  stroke-width: 2px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 18.75%;
+  width: 62.5%;
+  top: 28.125%;
+  height: 43.75%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAJCAYAAAAGuM1UAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAONJREFUeAGNkD8OAUEUxt+bWcmicYQNF9DqhoxouQGdG1gVKkHBDbQ6ShF/T6BViSOokF27480mKxvZZE0yky/f+33z3gzCH8scCosxflCkWRKc64scY8YSEC1Alhxw0sYBEIoK8KY8XmbZYaVp0o6DM+PqPAq/uusbT9UKZ2RY5zIP7+31FMLpkZwiQpsCd+UZJQ1rn6dkHskUVBRhyJzIHs1qa9hVWHbszSW8CIPWI9kn1dOafuJIpgiqSjUend0qOibXh7u9Hr+dACzt+Z7fetr7xe+7eCiiIfBg8OzuZhCzPnxIS2aOyJZzAAAAAElFTkSuQmCC");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Filter tag / ไป (2) · INSTANCE */
+.layer-79 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-6, 6px) var(--space-0, 0);
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 1.66667cqw, 6px) 0px clamp(0px, 1.66667cqw, 6px) 0px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-80 {
+  box-sizing: border-box;
+  color: var(--gray-800, #343E37);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Filter with icon / ไม่ไป (0) · FRAME */
+.layer-81 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 0 var(--space-12, 12px);
+  align-items: center;
+  gap: var(--space-6, 6px);
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--gray-300, #C4CDC6);
+  background: var(--color-white, #FFF);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px clamp(0px, 3.33333cqw, 12px) 0px clamp(0px, 3.33333cqw, 12px);
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Not going cross icon · FRAME */
+.layer-82 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 16.66667%;
+  max-width: 16.66667%;
+  height: 44.44444%;
+}
+
+/* Generated icon · FRAME */
+.layer-83 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-84 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* not-attending · GROUP */
+.layer-85 {
+  box-sizing: border-box;
+  position: absolute;
+  left: 25%;
+  width: 50%;
+  top: 25%;
+  height: 50%;
+}
+
+/* Vector · VECTOR */
+.layer-86 {
+  box-sizing: border-box;
+  stroke-width: 2px;
+  stroke: var(--color-error, #B42318);
+  position: absolute;
+  left: 50%;
+  width: 100%;
+  top: 50%;
+  height: 100%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAIJJREFUeAGNjzEOgCAMRX+bmHgERhIXr+Ho6EmdjKPXcLOjdzARKYNBwIS/8fpp/6elM4dzwHVjmOQURFp7Y+8Lm845EIJtGNtsjc1MQGD0AQ6im9sWSBllv/2API1NGon+TsUmfTIqxcXTgKQFq8twCjTTuJ/CTWj6buZScNXH7PUAjdt3aaKeITEAAAAASUVORK5CYII=");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Filter tag / ไม่ไป (0) · INSTANCE */
+.layer-87 {
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--space-6, 6px) var(--space-0, 0);
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 1.66667cqw, 6px) 0px clamp(0px, 1.66667cqw, 6px) 0px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Label · TEXT */
+.layer-88 {
+  box-sizing: border-box;
+  color: var(--gray-800, #343E37);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendee entries · FRAME */
+.layer-89 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-0, 0);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Molecules / Attendee row · INSTANCE */
+.layer-90 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 12px var(--space-0, 0);
+  align-items: center;
+  gap: var(--space-12, 12px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: clamp(0px, 3.33333cqw, 12px) 0px clamp(0px, 3.33333cqw, 12px) 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Atoms / Avatar · INSTANCE */
+.layer-91 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-success, #D9F0E1);
+  position: relative;
+  width: 14.96599%;
+  max-width: 14.96599%;
+  height: 56.41026%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Initial · TEXT */
+.layer-92 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendee details · FRAME */
+.layer-93 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4, 4px);
+  flex: 1 0 0;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.11111cqw, 4px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Name and role · FRAME */
+.layer-94 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6, 6px);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Name · TEXT */
+.layer-95 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Atoms · INSTANCE */
+.layer-96 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 4px var(--space-8, 8px);
+  align-items: flex-start;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--color-border, #C9DECE);
+  background: var(--color-subtle, #E5F3E9);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: clamp(0px, 1.11111cqw, 4px) clamp(0px, 2.22222cqw, 8px) clamp(0px, 1.11111cqw, 4px) clamp(0px, 2.22222cqw, 8px);
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Label · TEXT */
+.layer-97 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 12px;
+  font-size: clamp(8px, 3.33333cqw, 12px);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendance response · FRAME */
+.layer-98 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6, 6px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Going check icon · FRAME */
+.layer-99 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 6.72269%;
+  max-width: 6.72269%;
+  height: 72.72727%;
+}
+
+/* Generated icon · FRAME */
+.layer-100 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-101 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* checkmark · VECTOR */
+.layer-102 {
+  box-sizing: border-box;
+  stroke-width: 2px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 18.75%;
+  width: 62.5%;
+  top: 28.125%;
+  height: 43.75%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAJCAYAAAAGuM1UAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAONJREFUeAGNkD8OAUEUxt+bWcmicYQNF9DqhoxouQGdG1gVKkHBDbQ6ShF/T6BViSOokF27480mKxvZZE0yky/f+33z3gzCH8scCosxflCkWRKc64scY8YSEC1Alhxw0sYBEIoK8KY8XmbZYaVp0o6DM+PqPAq/uusbT9UKZ2RY5zIP7+31FMLpkZwiQpsCd+UZJQ1rn6dkHskUVBRhyJzIHs1qa9hVWHbszSW8CIPWI9kn1dOafuJIpgiqSjUend0qOibXh7u9Hr+dACzt+Z7fetr7xe+7eCiiIfBg8OzuZhCzPnxIS2aOyJZzAAAAAElFTkSuQmCC");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Response · TEXT */
+.layer-103 {
+  box-sizing: border-box;
+  flex: 1 0 0;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+}
+
+/* Divider · FRAME */
+.layer-104 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  background: var(--gray-200, #DDE3DE);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 0.65359%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Molecules / Attendee row · INSTANCE */
+.layer-105 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 12px var(--space-0, 0);
+  align-items: center;
+  gap: var(--space-12, 12px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 3.33333cqw, 12px);
+  padding: clamp(0px, 3.33333cqw, 12px) 0px clamp(0px, 3.33333cqw, 12px) 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Atoms / Avatar · INSTANCE */
+.layer-106 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-success, #D9F0E1);
+  position: relative;
+  width: 14.96599%;
+  max-width: 14.96599%;
+  height: 59.45946%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0px;
+  padding: 0px 0px 0px 0px;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Initial · TEXT */
+.layer-107 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendee details · FRAME */
+.layer-108 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4, 4px);
+  flex: 1 0 0;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.11111cqw, 4px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* Name and role · FRAME */
+.layer-109 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6, 6px);
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Name · TEXT */
+.layer-110 {
+  box-sizing: border-box;
+  color: var(--gray-950, #202722);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 16px;
+  font-size: clamp(8px, 4.44444cqw, 16px);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 24px /* 150% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Attendance response · FRAME */
+.layer-111 {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6, 6px);
+  align-self: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 1.66667cqw, 6px);
+  padding: 0px 0px 0px 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Going check icon · FRAME */
+.layer-112 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: 6.72269%;
+  max-width: 6.72269%;
+  height: 72.72727%;
+}
+
+/* Generated icon · FRAME */
+.layer-113 {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* Frame · FRAME */
+.layer-114 {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: absolute;
+  left: 0%;
+  width: 100%;
+  top: 0%;
+  height: 100%;
+}
+
+/* checkmark · VECTOR */
+.layer-115 {
+  box-sizing: border-box;
+  stroke-width: 2px;
+  stroke: var(--color-primary, #0A8A44);
+  position: absolute;
+  left: 18.75%;
+  width: 62.5%;
+  top: 28.125%;
+  height: 43.75%;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAJCAYAAAAGuM1UAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAAONJREFUeAGNkD8OAUEUxt+bWcmicYQNF9DqhoxouQGdG1gVKkHBDbQ6ShF/T6BViSOokF27480mKxvZZE0yky/f+33z3gzCH8scCosxflCkWRKc64scY8YSEC1Alhxw0sYBEIoK8KY8XmbZYaVp0o6DM+PqPAq/uusbT9UKZ2RY5zIP7+31FMLpkZwiQpsCd+UZJQ1rn6dkHskUVBRhyJzIHs1qa9hVWHbszSW8CIPWI9kn1dOafuJIpgiqSjUend0qOibXh7u9Hr+dACzt+Z7fetr7xe+7eCiiIfBg8OzuZhCzPnxIS2aOyJZzAAAAAElFTkSuQmCC");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Response · TEXT */
+.layer-116 {
+  box-sizing: border-box;
+  flex: 1 0 0;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: max-content;
+  flex-grow: 1;
+  flex-basis: 0;
+}
+
+/* Footer · FRAME */
+.layer-117 {
+  box-sizing: border-box;
+  display: flex;
+  padding: 12px 0 20px 0;
+  align-items: center;
+  gap: var(--space-8, 8px);
+  align-self: stretch;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: 7.15232%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0px, 2.22222cqw, 8px);
+  padding: clamp(0px, 3.33333cqw, 12px) 0px clamp(0px, 5.55556cqw, 20px) 0px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Disclosure arrow · TEXT */
+.layer-118 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: Inter;
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: normal;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+
+/* Privacy disclosure · TEXT */
+.layer-119 {
+  box-sizing: border-box;
+  color: var(--gray-600, #566359);
+  font-family: "IBM Plex Sans Thai";
+  font-size: 14px;
+  font-size: clamp(8px, 3.88889cqw, 14px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 22px /* 157.143% */;
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  height: max-content;
+}
+</style>
+</head>
+<body>
+<main class="responsive-shell">
+<div class="layer-1" data-layout="vertical" data-layer-name="RSVP · ใครไปบ้าง"><div class="layer-2" data-layout="vertical" data-layer-name="Page / Lunch RSVP"><div class="layer-3" data-layout="vertical" data-layer-name="Navigation"><div class="layer-4" data-layout="horizontal" data-layer-name="Molecules / App header"><div class="layer-5" data-layout="horizontal" data-layer-name="Frame 2"><div class="layer-6" data-layout="none" data-layer-name="image 2"></div></div>
+<div class="layer-7" data-layout="none" data-layer-name="Brand name">มาจอย</div>
+<div class="layer-8" data-layout="horizontal" data-layer-name="Atoms / Button"><div class="layer-9" data-layout="none" data-layer-name="Label">ออกจากระบบ</div></div></div></div>
+<div class="layer-10" data-layout="vertical" data-layer-name="Page sections"><div class="layer-11" data-layout="vertical" data-layer-name="Event"><div class="layer-12" data-layout="vertical" data-layer-name="Organisms / Event summary"><div class="layer-13" data-layout="horizontal" data-layer-name="Status and refresh"><div class="layer-14" data-layout="horizontal" data-layer-name="Atoms"><div class="layer-15" data-layout="none" data-layer-name="Label">เปิดรับคำตอบ</div></div>
+<div class="layer-16" data-layout="horizontal" data-layer-name="Refresh · โหลดข้อมูลล่าสุด"><div class="layer-17" data-layout="horizontal" data-layer-name="Refresh button"></div>
+<div class="layer-18" data-layout="none" data-layer-name="Refresh icon"><div class="layer-19" data-layout="none" data-layer-name="Generated icon"><div class="layer-20" data-layout="none" data-layer-name="Frame"><div class="layer-21" data-layout="none" data-layer-name="refresh"><div class="layer-22" data-layout="none" data-layer-name="Vector"></div></div></div></div></div></div></div>
+<div class="layer-23" data-layout="horizontal" data-layer-name="Event heading"><div class="layer-24" data-layout="none" data-layer-name="Event icon"><div class="layer-25" data-layout="none" data-layer-name="Generated icon"><div class="layer-26" data-layout="none" data-layer-name="Frame"><div class="layer-27" data-layout="none" data-layer-name="calendar"><div class="layer-28" data-layout="none" data-layer-name="Vector"></div>
+<div class="layer-29" data-layout="none" data-layer-name="Vector"></div>
+<div class="layer-30" data-layout="none" data-layer-name="Vector"></div>
+<div class="layer-31" data-layout="none" data-layer-name="Vector"></div></div></div></div></div>
+<div class="layer-32" data-layout="none" data-layer-name="Event title">มื้อกลางวันกับเพื่อน</div></div>
+<div class="layer-33" data-layout="vertical" data-layer-name="Event date"><div class="layer-34" data-layout="none" data-layer-name="Date label">วันเวลานัด</div>
+<div class="layer-35" data-layout="none" data-layer-name="Date value">9 ธันวาคม 2569 เวลา 14:20</div></div>
+<div class="layer-36" data-layout="vertical" data-layer-name="Event date"><div class="layer-37" data-layout="none" data-layer-name="Date label">สถานที่</div>
+<div class="layer-38" data-layout="none" data-layer-name="Date value">Central World</div></div></div></div>
+<div class="layer-39" data-layout="vertical" data-layer-name="Attendees"><div class="layer-40" data-layout="vertical" data-layer-name="Organisms / Attendee list"><div class="layer-41" data-layout="horizontal" data-layer-name="Molecules / Response tabs"><div class="layer-42" data-layout="vertical" data-layer-name="Atoms / Tab"><div class="layer-43" data-layout="horizontal" data-layer-name="Tab label"><div class="layer-44" data-layout="none" data-layer-name="Label">คำตอบของคุณ</div></div>
+<div class="layer-45" data-layout="none" data-layer-name="Selected indicator"></div></div>
+<div class="layer-46" data-layout="vertical" data-layer-name="Atoms / Tab"><div class="layer-47" data-layout="horizontal" data-layer-name="Tab label"><div class="layer-48" data-layout="none" data-layer-name="Label">ใครไปบ้าง</div></div>
+<div class="layer-49" data-layout="none" data-layer-name="Selected indicator"></div></div></div>
+<div class="layer-50" data-layout="horizontal" data-layer-name="People heading"><div class="layer-51" data-layout="none" data-layer-name="People icon"><div class="layer-52" data-layout="none" data-layer-name="Generated icon"><div class="layer-53" data-layout="none" data-layer-name="Frame"><div class="layer-54" data-layout="none" data-layer-name="primary-person"><div class="layer-55" data-layout="none" data-layer-name="Vector"></div>
+<div class="layer-56" data-layout="none" data-layer-name="Vector"></div></div>
+<div class="layer-57" data-layout="none" data-layer-name="second-person"><div class="layer-58" data-layout="none" data-layer-name="Vector"></div>
+<div class="layer-59" data-layout="none" data-layer-name="Vector"></div></div></div></div></div>
+<div class="layer-60" data-layout="none" data-layer-name="Section title">ใครไปบ้าง</div></div>
+<div class="layer-61" data-layout="horizontal" data-layer-name="Attendance totals"><div class="layer-62" data-layout="vertical" data-layer-name="Molecules / Attendance metric"><div class="layer-63" data-layout="none" data-layer-name="Count">2</div>
+<div class="layer-64" data-layout="none" data-layer-name="Label">บัญชีที่ไป</div></div>
+<div class="layer-65" data-layout="vertical" data-layer-name="Molecules / Attendance metric"><div class="layer-66" data-layout="none" data-layer-name="Count">1</div>
+<div class="layer-67" data-layout="none" data-layer-name="Label">ผู้ติดตาม</div></div>
+<div class="layer-68" data-layout="vertical" data-layer-name="Molecules / Attendance metric"><div class="layer-69" data-layout="none" data-layer-name="Count">3</div>
+<div class="layer-70" data-layout="none" data-layer-name="Label">คนทั้งหมด</div></div></div>
+<div class="layer-71" data-layout="horizontal" data-layer-name="Molecules / Attendance filters"><div class="layer-72" data-layout="horizontal" data-layer-name="Filter tag / ทั้งหมด (2)"><div class="layer-73" data-layout="none" data-layer-name="Label">ทั้งหมด (2)</div></div>
+<div class="layer-74" data-layout="horizontal" data-layer-name="Filter with icon / ไป (2)"><div class="layer-75" data-layout="none" data-layer-name="Going check icon"><div class="layer-76" data-layout="none" data-layer-name="Generated icon"><div class="layer-77" data-layout="none" data-layer-name="Frame"><div class="layer-78" data-layout="none" data-layer-name="checkmark"></div></div></div></div>
+<div class="layer-79" data-layout="horizontal" data-layer-name="Filter tag / ไป (2)"><div class="layer-80" data-layout="none" data-layer-name="Label">ไป (2)</div></div></div>
+<div class="layer-81" data-layout="horizontal" data-layer-name="Filter with icon / ไม่ไป (0)"><div class="layer-82" data-layout="none" data-layer-name="Not going cross icon"><div class="layer-83" data-layout="none" data-layer-name="Generated icon"><div class="layer-84" data-layout="none" data-layer-name="Frame"><div class="layer-85" data-layout="none" data-layer-name="not-attending"><div class="layer-86" data-layout="none" data-layer-name="Vector"></div></div></div></div></div>
+<div class="layer-87" data-layout="horizontal" data-layer-name="Filter tag / ไม่ไป (0)"><div class="layer-88" data-layout="none" data-layer-name="Label">ไม่ไป (0)</div></div></div></div>
+<div class="layer-89" data-layout="vertical" data-layer-name="Attendee entries"><div class="layer-90" data-layout="horizontal" data-layer-name="Molecules / Attendee row"><div class="layer-91" data-layout="horizontal" data-layer-name="Atoms / Avatar"><div class="layer-92" data-layout="none" data-layer-name="Initial">ผ</div></div>
+<div class="layer-93" data-layout="vertical" data-layer-name="Attendee details"><div class="layer-94" data-layout="horizontal" data-layer-name="Name and role"><div class="layer-95" data-layout="none" data-layer-name="Name">ผู้จัดทดสอบ</div>
+<div class="layer-96" data-layout="horizontal" data-layer-name="Atoms"><div class="layer-97" data-layout="none" data-layer-name="Label">ผู้จัด</div></div></div>
+<div class="layer-98" data-layout="horizontal" data-layer-name="Attendance response"><div class="layer-99" data-layout="none" data-layer-name="Going check icon"><div class="layer-100" data-layout="none" data-layer-name="Generated icon"><div class="layer-101" data-layout="none" data-layer-name="Frame"><div class="layer-102" data-layout="none" data-layer-name="checkmark"></div></div></div></div>
+<div class="layer-103" data-layout="none" data-layer-name="Response">ไป · ผู้ติดตาม 0 คน</div></div></div></div>
+<div class="layer-104" data-layout="horizontal" data-layer-name="Divider"></div>
+<div class="layer-105" data-layout="horizontal" data-layer-name="Molecules / Attendee row"><div class="layer-106" data-layout="horizontal" data-layer-name="Atoms / Avatar"><div class="layer-107" data-layout="none" data-layer-name="Initial">เ</div></div>
+<div class="layer-108" data-layout="vertical" data-layer-name="Attendee details"><div class="layer-109" data-layout="horizontal" data-layer-name="Name and role"><div class="layer-110" data-layout="none" data-layer-name="Name">เพื่อนทดสอบ</div></div>
+<div class="layer-111" data-layout="horizontal" data-layer-name="Attendance response"><div class="layer-112" data-layout="none" data-layer-name="Going check icon"><div class="layer-113" data-layout="none" data-layer-name="Generated icon"><div class="layer-114" data-layout="none" data-layer-name="Frame"><div class="layer-115" data-layout="none" data-layer-name="checkmark"></div></div></div></div>
+<div class="layer-116" data-layout="none" data-layer-name="Response">ไป · ผู้ติดตาม 1 คน</div></div></div></div></div></div></div>
+<div class="layer-117" data-layout="horizontal" data-layer-name="Footer"><div class="layer-118" data-layout="none" data-layer-name="Disclosure arrow">▸</div>
+<div class="layer-119" data-layout="none" data-layer-name="Privacy disclosure">ข้อมูลส่วนบุคคล</div></div></div></div></div>
+</main>
+</body>
+</html>

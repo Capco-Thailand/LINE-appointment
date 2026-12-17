@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>นัดหมาย · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <style>
+    .event-toolbar { justify-content: space-between; }
+    .event-toolbar strong { font-size: 1.125rem; }
+    .event-toolbar, .event-summary { background: var(--success-bg); }
+    .event-summary { padding: .5rem .65rem; border-radius: var(--radius); }
+    .event-facts dd { font-weight: 600; }
+    .event-refresh { align-self: flex-start; }
+    .event-views .button[aria-current="page"] { color: var(--accent); border-color: var(--accent); text-decoration: underline; }
+  </style>
+  <script src="rsvp-event.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell actions event-toolbar">
+      <strong>Gathering</strong>
+      <a class="button" href="access.html#signed-out">ออกจากระบบ</a>
+    </div>
+  </header>
+  <main class="shell stack">
+    <div id="event-entry" class="panel stack" hidden>
+      <p role="status" id="event-loading" hidden>กำลังเปิดนัดหมาย</p>
+      <h1 id="event-entry-title" tabindex="-1" hidden></h1>
+      <p id="event-entry-error" role="alert" hidden>ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>
+      <button class="event-refresh" type="button" id="event-retry" hidden>ลองอีกครั้ง</button>
+    </div>
+
+    <div id="event-content" class="stack" hidden>
+      <section class="panel stack" aria-labelledby="event-title">
+        <div class="actions event-toolbar event-summary">
+          <span class="status" id="event-status">เปิดรับคำตอบ</span>
+          <button type="button" id="event-refresh">ดูข้อมูลล่าสุด</button>
+        </div>
+        <h1 id="event-title">มื้อกลางวันกับเพื่อน</h1>
+        <p>นัดเจอกันหน้าร้านก่อนเข้ารับประทานอาหาร</p>
+        <dl class="stack event-facts">
+          <div><dt>วันเวลานัด</dt><dd><time datetime="2026-12-09T07:20:00Z">9 ธันวาคม 2569 เวลา 14:20 น.</time></dd></div>
+          <div><dt>สถานที่</dt><dd>Central World</dd></div>
+          <div><dt>ร้านอาหาร</dt><dd>ร้านตัวอย่าง</dd></div>
+          <div id="event-deadline"><dt>ปิดรับคำตอบ</dt><dd><time datetime="2026-12-09T05:00:00Z">9 ธันวาคม 2569 เวลา 12:00 น.</time></dd></div>
+        </dl>
+        <p role="status" id="event-refresh-status"></p>
+        <p role="alert" class="notice danger" id="event-refresh-error" hidden>อัปเดตข้อมูลไม่สำเร็จ ลองกดดูข้อมูลล่าสุดอีกครั้ง</p>
+      </section>
+
+      <section class="panel stack" aria-labelledby="view-title">
+        <nav class="actions event-views" aria-label="เมนูนัดหมาย">
+          <a class="button" href="#response" aria-current="page">คำตอบของคุณ</a>
+          <a class="button" href="#attendees">ใครไปบ้าง</a>
+        </nav>
+        <h2 id="view-title" tabindex="-1">คำตอบของคุณ</h2>
+        <div id="event-response">
+          <fieldset id="response-choices">
+            <legend>คุณจะไปไหม</legend>
+            <div class="actions event-views">
+              <label class="button"><input type="radio" name="attendance" value="going"> ไป</label>
+              <label class="button"><input type="radio" name="attendance" value="maybe"> ยังไม่แน่ใจ</label>
+              <label class="button"><input type="radio" name="attendance" value="not-going"> ไม่ไป</label>
+            </div>
+          </fieldset>
+          <p class="notice" id="event-history" hidden>นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>
+        </div>
+        <div class="stack" id="event-attendees" hidden>
+          <p>3 คน จาก 2 บัญชีที่ยืนยันเข้าร่วม</p>
+          <ul>
+            <li>ผู้จัดทดสอบ · ไป</li>
+            <li>เพื่อนทดสอบ · ไปกับผู้ติดตาม 1 คน</li>
+          </ul>
+        </div>
+      </section>
+      <div class="actions" id="event-organizer" hidden>
+        <a class="button" href="organizer.html#manage">จัดการสถานะนัดหมาย</a>
+      </div>
+    </div>
+    <div class="actions"><a class="button" id="event-home" href="home.html">กลับไปหน้านัดหมายของฉัน</a></div>
+  </main>
+</body>
+</html>
