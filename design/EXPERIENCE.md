@@ -37,6 +37,16 @@ The primary path is create and publish → share → sign in → RSVP and order 
 
 **P05.** Show Thai loading, empty, error and conflict states as close as possible to their actions. Support narrow layouts, wrapping Thai copy, programmatic labels, keyboard focus and announced results. Analytics contract and privacy approval are tracked in the ticket. [Core previews](page/index.html)
 
+## UI01 shared event header
+
+- Show the same status, event name and available date and place details on the response and dashboard routes. Keep the current event facts, organizer actions and return path from Home or Past available where applicable.
+- Use links between the canonical views. Identify the destination on direct navigation and move focus to its heading when switching views. Browser Back returns to the prior view. Preserve unsaved response fields in memory when switching between these two views for the same event and session.
+- Refresh the active view without submitting edits. Retain the last available facts and the pending draft during refresh or a recoverable failure. Announce loading, success or failure in Thai and allow retry. Reconcile a server state change with the current access and lifecycle rules.
+- Before event data arrives, show loading or a retryable initial error. Use a generic unavailable screen for denied access. Terminal events show the read-only history status and use the Past return path. Sign-out and expired-session recovery use the existing access flow.
+- Put the `ข้อมูลส่วนบุคคล` disclosure after the event content when D03 provides approved copy. Apply the existing theme and header identity while the proposed rebrand is under review.
+
+The preview represents navigation and asynchronous states with synthetic data. [Response](page/rsvp-event.html#response) · [Attendance](page/rsvp-event.html#attendees) · [Loading](page/rsvp-event.html?scenario=loading#response) · [Initial failure](page/rsvp-event.html?scenario=initial-error#response) · [Refresh failure](page/rsvp-event.html?scenario=refresh-error#response) · [Unavailable](page/rsvp-event.html?scenario=unavailable#response) · [Read-only history](page/rsvp-event.html?scenario=history#response) · [Organizer](page/rsvp-event.html?scenario=organizer#attendees)
+
 ## Decisions awaiting review
 
 The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.

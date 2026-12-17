@@ -32,6 +32,14 @@ Stack event facts and controls on narrow screens. Align the primary action with 
 
 Product behavior and permissions are documented in the experience handoff. Synthetic examples illustrate the visual contract. [Experience handoff](EXPERIENCE.md) · [Prototype index](page/index.html)
 
+## UI01 event header and navigation
+
+The approved RSVP mockups place the event status and refresh action above the event title and labeled facts. Apply that hierarchy to both views with a single-column event card. Use the existing Gathering wordmark, Thai font stack and semantic palette for this handoff. The proposed มาจอย name, mascot and alternate typography remain a separate design decision.
+
+The two navigation links wrap on narrow screens. The active link uses a visible underline and a programmatic current-page indicator. Keep action targets at least 44 px, focus visible and refresh feedback beside its control. Use the same event card for both views. Only the content below the navigation changes. [Response preview](page/rsvp-event.html#response) · [Attendance preview](page/rsvp-event.html#attendees) · [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
+
+Chromium preview checks passed at 320 px, 1280 px and 320 px with 200% text. Both views had no horizontal overflow and measured action targets were at least 44 px. Keyboard navigation, focus, Back, simulated refresh failure and retry, draft retention, initial loading and retry, unavailable and read-only history were checked. Live access, session and refresh behavior remain application checks.
+
 ## Prototype verification
 
 Chromium loaded all six pages at 320 px and 1280 px. At both widths, the checks found no horizontal overflow, visible keyboard focus on each page, and 44 px targets for the measured buttons, form controls and action links. JavaScript parsed cleanly. The browser also exercised Home tabs, the cancelled-history link, dashboard payments, and the organizer publish, duplicate, reopen and price-warning flows.
