@@ -47,6 +47,16 @@ The primary path is create and publish → share → sign in → RSVP and order 
 
 The preview represents navigation and asynchronous states with synthetic data. [Response](page/rsvp-event.html#response) · [Attendance](page/rsvp-event.html#attendees) · [Loading](page/rsvp-event.html?scenario=loading#response) · [Initial failure](page/rsvp-event.html?scenario=initial-error#response) · [Refresh failure](page/rsvp-event.html?scenario=refresh-error#response) · [Unavailable](page/rsvp-event.html?scenario=unavailable#response) · [Read-only history](page/rsvp-event.html?scenario=history#response) · [Organizer](page/rsvp-event.html?scenario=organizer#attendees)
 
+## UI02 RSVP form states
+
+- An unanswered event starts unselected. Save becomes available after the participant picks `ไป`, `ยังไม่แน่ใจ` or `ไม่ไป` and completes the applicable fields. Non-going choices hide guest and food controls. Preserve the existing server-side confirmation for leaving GOING with saved orders.
+- For GOING, show additional guests first and the total including the respondent separately. Zero additional guests means one person in the current API. Omit the stepper when additional guests are disabled. Respect the currently available total and keep the draft available when the server rejects a save, including after a capacity or revision change.
+- Show menu items only when the event allows ordering and the participant is going. Use labeled increments, decrements and a numeric field. Show optional notes for a positive quantity. Keep previously ordered inactive items visible and allow only the existing retain, reduce or remove operations.
+- Show the selected lines with their amounts, including a genuine zero price. An empty order has its own message. For partial prices, label the known subtotal and explain that the amount is incomplete. For all-unknown prices, show `ยังไม่ระบุราคา`. One ฿60.00 item plus one ฿75.00 item displays ฿135.00.
+- Preserve the existing payment-reset preview and order-removal confirmations. Cancelling retains the saved state and returns to the draft. During a pending save, disable changes and repeated submission and announce progress. Display Thai failure and retry guidance in place without clearing the draft.
+
+The preview uses synthetic data. [Unanswered](page/rsvp-form.html) · [Editing](page/rsvp-form.html?scenario=editing) · [Guests disabled](page/rsvp-form.html?scenario=no-guests) · [Food disabled](page/rsvp-form.html?scenario=no-food) · [Price and inactive-item states](page/rsvp-form.html?scenario=prices) · [Capacity recovery](page/rsvp-form.html?scenario=conflict) · [Confirmation](page/rsvp-form.html?scenario=paid)
+
 ## Decisions awaiting review
 
 The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.

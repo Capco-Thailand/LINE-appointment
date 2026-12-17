@@ -1,0 +1,18 @@
+.topbar,
+.food-summary { background: var(--success-bg); }
+.form-toolbar { justify-content: space-between; }
+.form-facts dd { font-weight: 600; }
+.choice { gap: .45rem; }
+.choice:has(input:checked), .form-tabs [aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--success-bg);
+  color: var(--ink);
+}
+.form-tabs [aria-current="page"] { text-decoration: underline; }
+.quantity { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.quantity button { min-width: 44px; }
+.quantity input[type="number"] { width: 4.5rem; text-align: center; }
+.food-row + .food-row { border-top: 1px solid var(--line); padding-top: .85rem; }
+.food-summary ul:empty, #save-hint:empty { display: none; }
+#form-status:empty { position: absolute; }
+#save-response:disabled { background: var(--canvas); border-color: var(--line); color: var(--muted); }
