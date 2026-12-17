@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lifecycleStatusLabels } from '../shared/event-display.ts';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
-import { canonicalEventPath, isCanonicalEventPath, isHomePath } from '../shared/return-to.ts';
+import { canonicalEventPath, isCanonicalEventPath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
+import { EventHeader, EventViewNavigation, eventHomePath, type EventFacts } from './event-header.tsx';
 import { EventDashboardView } from './event-dashboard.tsx';
 import { EventRsvp, type SnapshotAcceptance } from './event-rsvp.tsx';
 import type { OwnResponseView } from '../shared/event-response.ts';
@@ -19,7 +20,7 @@ type EventRoute = 'invitation' | 'event' | 'dashboard' | 'edit' | 'menu' | 'mana
 
 type EventResult =
   | { kind: 'canonical'; path: string }
-  | { kind: 'event'; title: string; description: string | null; status: EventStatus; revision: number; responseDeadline: string | null; snapshot: EventSnapshot; draft?: EventDraft; management?: ManagedEvent; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number }
+  | ({ kind: 'event'; status: EventStatus; revision: number; snapshot: EventSnapshot; locationName?: string | null; draft?: EventDraft; management?: ManagedEvent; canManageMenu: boolean; canShare: boolean; duplicateRevision?: number } & Omit<EventFacts, 'effectiveStatus' | 'locationName'>)
   | { kind: 'menu'; menu: OrganizerMenu }
   | { kind: 'unavailable' | 'failed' }
   | { kind: 'session' };
@@ -44,7 +45,7 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
         redirect: 'error',
       });
     if (response.status === 401) return { kind: 'session' };
-    if (response.status === 404) return { kind: 'unavailable' };
+    if (response.status === 403 || response.status === 404) return { kind: 'unavailable' };
     if (!response.ok) return { kind: 'failed' };
 
     const snapshot = readEventSnapshot(response);
@@ -60,10 +61,16 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
       const management = isManagedEvent(data) ? data : undefined;
       if ((route === 'edit' && !draft) || (route === 'manage' && !management)) return { kind: 'unavailable' };
       const organizerActions = data.viewerRole === 'organizer' && Array.isArray(data.allowedActions) ? data.allowedActions : [];
+      const hasLocation = typeof data.locationName === 'string' || data.locationName === null;
+      const locationName = typeof data.locationName === 'string' ? data.locationName.trim() : null;
+      const locationUrl = typeof data.locationUrl === 'string' ? data.locationUrl : null;
       return {
         kind: 'event',
         title: data.title,
         description: typeof data.description === 'string' ? data.description : null,
+        eventDateTime: typeof data.eventDateTime === 'string' ? data.eventDateTime : null,
+        locationName: hasLocation ? locationName || locationUrl : undefined,
+        restaurantName: typeof data.restaurantName === 'string' ? data.restaurantName : null,
         status: data.effectiveStatus,
         revision: data.revision,
         responseDeadline: typeof data.responseDeadline === 'string' ? data.responseDeadline : null,
@@ -82,16 +89,19 @@ async function requestEvent(route: EventRoute, segment: string, csrfToken: strin
   return { kind: 'failed' };
 }
 
-function EventHomeLink({ secondary = false }: { secondary?: boolean }) {
+function EventHomeLink({ secondary = false, status }: { secondary?: boolean; status?: EventStatus }) {
   const { state } = useLocation();
-  const homePath: unknown = state?.homePath;
-  return <Link className={secondary ? 'home-action' : 'access-action'} to={isHomePath(homePath) ? homePath : '/'}>กลับไปหน้านัดหมายของฉัน</Link>;
+  return <Link className={secondary ? 'home-action' : 'access-action'} to={eventHomePath(state?.homePath, status)}>กลับไปหน้านัดหมายของฉัน</Link>;
 }
 
 export function UnavailableEvent() {
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => { heading.current?.focus(); }, []);
+
   return (
     <section className="access-panel" aria-labelledby="event-access-title">
-      <h1 id="event-access-title">เปิดนัดหมายไม่ได้</h1>
+      <h1 id="event-access-title" ref={heading} tabIndex={-1}>เปิดนัดหมายไม่ได้</h1>
       <p className="access-notice">ไม่สามารถเปิดนัดหมายนี้ได้ กรุณาขอลิงก์ใหม่จากผู้จัด</p>
       <EventHomeLink />
     </section>
@@ -112,6 +122,8 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
   const title = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
   useVisibleProductEvent('event_opened', route === 'event' && result?.kind === 'event');
+
+  useLayoutEffect(() => () => { latest.current = null; }, []);
 
   const acceptResult = useCallback((next: VisibleEventResult) => {
     const current = latest.current;
@@ -135,6 +147,7 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     }
 
     const next = await requestEvent('event', segment, csrfToken);
+    if (latest.current?.kind !== 'event') return 'blocked';
     if (next.kind === 'session') {
       refreshSession();
       return 'blocked';
@@ -143,7 +156,6 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
       acceptResult(next);
       return 'blocked';
     }
-    if (latest.current?.kind !== 'event') return 'blocked';
     if (next.kind !== 'event') return 'blocked';
     if (next.revision < view.revision) return 'retry';
     acceptResult(next);
@@ -232,42 +244,62 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     if (route === 'edit' && result.draft) {
       return <div ref={resultRegion}><EventDraftForm draft={result.draft} csrfToken={csrfToken} refreshSession={refreshSession} /></div>;
     }
-    return (
+    const eventPath = canonicalEventPath(segment);
+    const homePath = eventHomePath(state?.homePath, result.status);
+    const organizerActions = result.management || result.draft || result.canManageMenu || result.canShare;
+    const actions = (
+      <>
+        {organizerActions ? (
+          <div className="draft-actions">
+            {result.draft && <Link className="access-action" to={eventPath + '/preview'}
+              state={{ homePath }}>ตรวจสอบก่อนเผยแพร่</Link>}
+            {result.draft && <Link className="home-action" to={eventPath + '/edit'}
+              state={{ homePath }}>แก้ไขแบบร่าง</Link>}
+            {result.canShare && <Link className="home-action home-primary"
+              to={eventPath + '/share'} state={{ homePath }}>แชร์ลิงก์เชิญ</Link>}
+            {result.canManageMenu && <Link className="home-action" to={eventPath + '/menu'}
+              state={{ homePath }}>จัดการร้านอาหารและเมนู</Link>}
+            {result.management && <Link className="home-action" to={eventPath + '/manage'}
+              state={{ homePath }}>จัดการสถานะนัดหมาย</Link>}
+            <EventHomeLink status={result.status} secondary />
+          </div>
+        ) : <EventHomeLink status={result.status} secondary />}
+        {result.duplicateRevision !== undefined && (
+          <EventDuplicate eventPath={eventPath} revision={result.duplicateRevision}
+            csrfToken={csrfToken} refreshSession={refreshSession} />
+        )}
+      </>
+    );
+    if (result.status === 'DRAFT') return (
       <div ref={resultRegion}><section className="access-panel" aria-labelledby="event-title">
-        {(result.status === 'DRAFT' || result.status === 'PUBLISHED' || result.status === 'CLOSED') &&
-          <p className="home-status" data-status={result.status}>{lifecycleStatusLabels[result.status]}</p>}
+        <p className="home-status" data-status="DRAFT">{lifecycleStatusLabels.DRAFT}</p>
         <h1 id="event-title" ref={title} tabIndex={copyRecovered ? -1 : undefined}>{result.title}</h1>
         {copyRecovered && <p role="status">เปิดสำเนานัดหมายแล้ว</p>}
         {state?.draftSaved === true && <p role="status">บันทึกแบบร่างแล้ว</p>}
-        {result.status === 'CANCELLED' && <p className="access-notice">นัดหมายถูกยกเลิก · ดูประวัติเท่านั้น</p>}
-        {result.status === 'COMPLETED' && <p className="access-notice">นัดหมายเสร็จสิ้น · ดูประวัติเท่านั้น</p>}
         {result.description && <p>{result.description}</p>}
-        <Link className="home-action" to={canonicalEventPath(segment) + '/dashboard'}
-          state={{ homePath: state?.homePath }}>สรุปนัดหมาย</Link>
-        {route === 'event' && result.status !== 'DRAFT' && (
-          <EventRsvp eventId={segment} eventStatus={result.status} csrfToken={csrfToken}
-            refreshSession={refreshSession} onUnavailable={reportUnavailable} acceptSnapshot={acceptResponseSnapshot} />
-        )}
-        {result.management || result.draft || result.canManageMenu || result.canShare ? (
-          <div className="draft-actions">
-            {result.draft && <Link className="access-action" to={result.draft.canonicalPath + '/preview'}
-              state={{ homePath: state?.homePath }}>ตรวจสอบก่อนเผยแพร่</Link>}
-            {result.draft && <Link className="home-action" to={result.draft.canonicalPath + '/edit'}
-              state={{ homePath: state?.homePath }}>แก้ไขแบบร่าง</Link>}
-            {result.canShare && <Link className="access-action" to={canonicalEventPath(segment) + '/share'}
-              state={{ homePath: state?.homePath }}>แชร์ลิงก์เชิญ</Link>}
-            {result.canManageMenu && <Link className="home-action" to={canonicalEventPath(segment) + '/menu'}
-              state={{ homePath: state?.homePath }}>จัดการร้านอาหารและเมนู</Link>}
-            {result.management && <Link className="home-action" to={canonicalEventPath(segment) + '/manage'}
-              state={{ homePath: state?.homePath }}>จัดการสถานะนัดหมาย</Link>}
-            <EventHomeLink secondary />
-          </div>
-        ) : <EventHomeLink />}
-        {result.duplicateRevision !== undefined && (
-          <EventDuplicate eventPath={canonicalEventPath(segment)} revision={result.duplicateRevision}
-            csrfToken={csrfToken} refreshSession={refreshSession} />
-        )}
+        <Link className="home-action" to={eventPath + '/dashboard'} state={{ homePath }}>ใครไปบ้าง</Link>
+        {actions}
       </section></div>
+    );
+    return (
+      <div ref={resultRegion} className="dashboard-stack">
+        <EventRsvp eventId={segment} eventStatus={result.status} csrfToken={csrfToken}
+          refreshSession={refreshSession} onUnavailable={reportUnavailable} acceptSnapshot={acceptResponseSnapshot}
+          renderHeader={(response, refresh) => (
+            <>
+              <EventHeader titleRef={title} facts={{
+                ...result,
+                effectiveStatus: result.status,
+                locationName: response?.revision === result.revision || result.locationName === undefined
+                  ? response?.locationName ?? null : result.locationName,
+              }} refresh={refresh} />
+              <EventViewNavigation eventPath={eventPath} homePath={homePath} view="response" />
+            </>
+          )} />
+        {copyRecovered && <p role="status">เปิดสำเนานัดหมายแล้ว</p>}
+        {state?.draftSaved === true && <p role="status">บันทึกแบบร่างแล้ว</p>}
+        <div className="dashboard-actions">{actions}</div>
+      </div>
     );
   }
   return (

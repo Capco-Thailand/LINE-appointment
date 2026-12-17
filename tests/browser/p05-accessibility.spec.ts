@@ -94,7 +94,7 @@ test('P05 Thai recovery retries event and history reads in place', async ({ page
   await expect(page.getByRole('alert')).toContainText('โหลดคำตอบไม่สำเร็จ');
   await retry(page).click();
   try {
-    await expect(page.getByRole('status')).toContainText('กำลังโหลดคำตอบของคุณ');
+    await expect(page.getByRole('status').filter({ hasText: 'กำลังโหลดคำตอบของคุณ' })).toBeVisible();
     await expect(retry(page)).toBeFocused();
   } finally {
     releaseResponseRetry();
@@ -120,7 +120,7 @@ test('P05 mobile and focus restores focus when a summary section becomes unavail
   await signIn(page);
   const eventPath = '/events/' + event.id;
   await expect(page.getByRole('heading', { name: event.title })).toBeVisible();
-  await page.getByRole('link', { name: 'สรุปนัดหมาย' }).click();
+  await page.getByRole('link', { name: 'ใครไปบ้าง' }).click();
   const payments = page.getByRole('button', { name: 'การชำระเงิน', exact: true });
   await payments.click();
   line.afterEventResponse = async (request, response) => new URL(request.url()).pathname === '/api' + eventPath + '/summary'
@@ -207,7 +207,7 @@ test('P05 mobile and focus compares the Thai core flows at 320 and 1280 px', asy
     await expect(page.getByRole('radio', { name: 'เข้าร่วม', exact: true })).toBeVisible();
     await page.getByRole('radio', { name: 'เข้าร่วม', exact: true }).check();
     await compare('RSVP', 'response.html');
-    await page.getByRole('link', { name: 'สรุปนัดหมาย' }).click();
+    await page.getByRole('link', { name: 'ใครไปบ้าง' }).click();
     await expect(page.getByRole('button', { name: 'คัดลอกสรุปนัดหมาย' })).toBeVisible();
     await compare('Dashboard', 'dashboard.html');
 

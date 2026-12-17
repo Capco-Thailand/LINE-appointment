@@ -566,7 +566,8 @@ test('R03 reconciles saved response after a newer event snapshot AC-012', async 
   await expect(page.getByText('บันทึกคำตอบแล้ว กรุณาดูข้อมูลล่าสุด', { exact: true })).toBeVisible();
   expect({ puts, reads }).toEqual({ puts: 7, reads: 8 });
   failReconciliation = false;
-  await page.getByRole('button', { name: refreshName }).click();
+  await page.getByRole('region', { name: browserEvents.active.title, exact: true })
+    .getByRole('button', { name: refreshName }).click();
   await expect(saved).toContainText('เข้าร่วม · 6 คน');
   await expect(page.getByText(/9 คน จาก 2 บัญชี/)).toBeVisible();
   await expect(page.getByText('บันทึกคำตอบแล้ว', { exact: true })).toBeVisible();

@@ -339,7 +339,7 @@ test('P04 AC-037 AC-038 opens completed and cancelled dashboards from Past with 
     await expect(history).toHaveAttribute('href', path + '/dashboard');
     await history.click();
     await expect(page).toHaveURL(path + '/dashboard');
-    await expect(page.getByRole('heading', { name: 'สรุปนัดหมาย', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ใครไปบ้าง', exact: true })).toBeVisible();
     await expect(page.getByText(status + ' · ดูประวัติเท่านั้น', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: manage, exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /จัดการร้านอาหารและเมนู|แก้ไขแบบร่าง/ })).toHaveCount(0);
@@ -372,7 +372,7 @@ test('P04 AC-037 AC-038 opens completed and cancelled dashboards from Past with 
     await expect(page.getByRole('form', { name: 'ตอบรับนัดหมาย' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^แจ้งว่า/ })).toHaveCount(0);
     await expect(page.getByRole('spinbutton')).toHaveCount(0);
-    await page.getByRole('link', { name: 'สรุปนัดหมาย', exact: true }).click();
+    await page.getByRole('link', { name: 'ใครไปบ้าง', exact: true }).click();
     await back.click();
     await expect(page).toHaveURL('/?view=past');
     await expect(page.getByRole('link', { name: 'ที่ผ่านมา', exact: true })).toHaveAttribute('aria-current', 'page');

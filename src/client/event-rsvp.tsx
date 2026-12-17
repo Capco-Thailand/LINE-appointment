@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   canReportPayment, rsvpLabels, type OwnPaymentInput, type OwnResponseView, type ResponsePreview, type RsvpInput,
 } from '../shared/event-response.ts';
 import type { EventStatus, RsvpStatus } from '../shared/my-events.ts';
-import { Amount, FoodFields, SavedFood, foodLines, foodQuantityId, quantityNumber, type FoodEdit } from './event-rsvp-food.tsx';
+import { Amount, FoodFields, SavedFood, foodLines, foodQuantityId, quantityNumber } from './event-rsvp-food.tsx';
+import type { EventRefreshState } from './event-header.tsx';
+import { useEventResponseDraft, type ResponseFields } from './event-response-draft.tsx';
 import { formatEventTime, readEventSnapshot, type EventSnapshot } from './event-time.ts';
 
-type Draft = { status: RsvpStatus | null; count: string };
 type Feedback = {
   message: string;
   error?: boolean;
@@ -14,6 +15,7 @@ type Feedback = {
   foodItemId?: string;
   reload?: boolean;
   confirmedSave?: true;
+  focus?: false;
 };
 type ResponseResult<View = OwnResponseView> = { view: View; snapshot: EventSnapshot }
   | { status: number; code?: string; message?: string; fields?: Record<string, string> };
@@ -32,9 +34,10 @@ type Props = {
   refreshSession: () => void;
   onUnavailable: () => void;
   acceptSnapshot: (view: OwnResponseView, snapshot: EventSnapshot) => Promise<SnapshotAcceptance>;
+  renderHeader: (view: OwnResponseView | null, refresh: EventRefreshState) => ReactNode;
 };
 
-function fromSaved(view: OwnResponseView): Draft {
+function fromSaved(view: OwnResponseView): ResponseFields {
   return { status: view.response?.rsvpStatus ?? null, count: String(view.response?.guestCount || 1) };
 }
 
@@ -51,6 +54,9 @@ async function requestResponse<View = OwnResponseView>(
         body: JSON.stringify(input),
       }),
     });
+    if (response.status === 401 || response.status === 404 || (!input && response.status === 403)) {
+      return { status: response.status };
+    }
     const snapshot = readEventSnapshot(response);
     const { data, error } = await response.json();
     if (response.ok && data) return { view: data, snapshot };
@@ -60,11 +66,12 @@ async function requestResponse<View = OwnResponseView>(
   }
 }
 
-export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onUnavailable, acceptSnapshot }: Props) {
+export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onUnavailable, acceptSnapshot, renderHeader }: Props) {
   const [view, setView] = useState<OwnResponseView | null>(null);
   const latestResponse = useRef<Extract<ResponseResult, { view: OwnResponseView }> | null>(null);
-  const [draftEdits, setDraftEdits] = useState<Partial<Draft>>({});
-  const [foodEdits, setFoodEdits] = useState(new Map<string, FoodEdit>());
+  const { draftEdits, setDraftEdits, foodEdits, setFoodEdits, pendingSaves, reconcileSavedResponse } = useEventResponseDraft();
+  const active = useRef(false);
+  const [headerRefresh, setHeaderRefresh] = useState<'loading' | 'ready' | 'failed' | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [paymentFeedback, setPaymentFeedback] = useState<PaymentFeedback | null>(null);
   const [confirm, setConfirm] = useState<{ input: RsvpInput; payment?: ResponsePreview } | null>(null);
@@ -95,9 +102,16 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   const lines = view?.food ? foodLines(view.food, foodEdits) : [];
   const foodEditsHidden = draft?.status === 'GOING' && view?.food === null && foodEdits.size > 0;
 
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
   const accept = useCallback(async (result: ResponseResult, fromRsvp = false): Promise<SnapshotAcceptance> => {
+    if (!active.current) return 'blocked';
     if ('view' in result) {
       const accepted = await acceptSnapshot(result.view, result.snapshot);
+      if (!active.current) return 'blocked';
       if (accepted !== 'accepted') return accepted;
       const current = latestResponse.current;
       if (current && (result.view.revision < current.view.revision
@@ -118,14 +132,34 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       return 'accepted';
     }
     if (result.status === 401) refreshSession();
-    if (result.status === 404) onUnavailable();
+    if (result.status === 404 || result.status === 403) onUnavailable();
     return 'blocked';
   }, [acceptSnapshot, onUnavailable, refreshSession]);
+
+  const reconcile = useCallback(async (result: ResponseResult, fromRsvp = false) => {
+    let accepted = await accept(result, fromRsvp);
+    for (let reads = 0; reads < 2 && accepted === 'retry'; reads++) {
+      accepted = await accept(await requestResponse(url, csrfToken), fromRsvp);
+    }
+    return accepted;
+  }, [accept, csrfToken, url]);
+
+  useLayoutEffect(() => {
+    reconcileSavedResponse.current = async (view, snapshot) => {
+      const accepted = await reconcile({ view, snapshot }, true);
+      if (!active.current) return;
+      if (accepted === 'accepted') setLoadingFailed(false);
+      else setFeedback((current) => current ?? {
+        message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true, focus: false,
+      });
+    };
+    return () => { reconcileSavedResponse.current = null; };
+  }, [reconcile, reconcileSavedResponse]);
 
   useEffect(() => {
     let active = true;
     void requestResponse(url, csrfToken).then(async (result) => {
-      if (active && await accept(result, true) !== 'accepted' && active) setLoadingFailed(true);
+      if (active && await accept(result, true) !== 'accepted' && active && !latestResponse.current) setLoadingFailed(true);
     });
     return () => { active = false; };
   }, [url, csrfToken, accept]);
@@ -143,7 +177,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     else if (feedback?.field === 'guestCount' && countField.current) countField.current.focus();
     else if (feedback?.field === 'rsvpStatus' && firstOption.current) firstOption.current.focus();
     else if (feedback?.foodItemId) document.getElementById(foodQuantityId(feedback.foodItemId))?.focus();
-    else if (feedback && !loadingFailed) {
+    else if (feedback && feedback.focus !== false && !loadingFailed) {
       if (recoverResponseFocus.current && document.activeElement === document.body) historyTitle.current?.focus();
       else if (!recoverResponseFocus.current) message.current?.focus();
       recoverResponseFocus.current = false;
@@ -153,14 +187,6 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   useEffect(() => {
     if (paymentFeedback && paymentFeedback.focus !== false) paymentMessage.current?.focus();
   }, [paymentFeedback]);
-
-  async function reconcile(result: ResponseResult, fromRsvp = false) {
-    let accepted = await accept(result, fromRsvp);
-    for (let reads = 0; reads < 2 && accepted === 'retry'; reads++) {
-      accepted = await accept(await requestResponse(url, csrfToken), fromRsvp);
-    }
-    return accepted;
-  }
 
   async function updatePayment(input?: OwnPaymentInput) {
     if (busy) return;
@@ -194,19 +220,23 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     }
   }
 
-  async function refresh() {
+  async function refresh(fromHeader = false) {
     if (busy) return;
-    recoverResponseFocus.current = document.activeElement === retryResponse.current;
+    if (fromHeader) setHeaderRefresh('loading');
+    recoverResponseFocus.current = !fromHeader && document.activeElement === retryResponse.current;
     setOperation('response');
     setConfirm(null);
     try {
       const result = await requestResponse(url, csrfToken);
-      if (await accept(result, true) === 'accepted') {
+      const accepted = await (fromHeader ? reconcile(result, true) : accept(result, true));
+      if (fromHeader) setHeaderRefresh(accepted === 'accepted' ? 'ready' : 'failed');
+      if (accepted === 'accepted') {
         setLoadingFailed(false);
-        setFeedback(feedback?.confirmedSave
+        if (fromHeader) setFeedback(feedback?.confirmedSave ? { message: savedMessage, confirmedSave: true, focus: false } : null);
+        else setFeedback(feedback?.confirmedSave
           ? { message: savedMessage, confirmedSave: true }
           : { message: terminal ? 'โหลดคำตอบล่าสุดแล้ว' : 'โหลดข้อมูลล่าสุดแล้ว กรุณาตรวจสอบคำตอบก่อนบันทึก' });
-      } else {
+      } else if (!fromHeader) {
         setFeedback(feedback?.confirmedSave
           ? { message: savedMessage + ' แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', confirmedSave: true, reload: true }
           : { message: 'โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาลองอีกครั้ง', error: true, reload: true });
@@ -217,20 +247,28 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   }
 
   async function save(input: RsvpInput) {
+    pendingSaves.current++;
     setOperation('response');
     setConfirm(null);
     setFeedback(null);
     try {
       let result = await requestResponse(url, csrfToken, input);
       if ('view' in result) {
-        setDraftEdits({});
-        if (input.foodOrders || input.rsvpStatus !== 'GOING') setFoodEdits(new Map());
+        setDraftEdits((current) => current === draftEdits ? {} : current);
+        if (input.foodOrders || input.rsvpStatus !== 'GOING') {
+          setFoodEdits((current) => current === foodEdits ? new Map() : current);
+        }
+        if (!active.current) {
+          await reconcileSavedResponse.current?.(result.view, result.snapshot);
+          return;
+        }
         const accepted = await reconcile(result, true);
         setFeedback(accepted === 'accepted'
           ? { message: savedMessage, confirmedSave: true }
           : { message: savedMessage + ' กรุณาดูข้อมูลล่าสุด', confirmedSave: true, reload: true });
         return;
       }
+      if (!active.current) return;
       if (result.status === 401 || result.status === 404) {
         await accept(result);
         return;
@@ -264,6 +302,7 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
         error: true, field, reload,
       });
     } finally {
+      pendingSaves.current--;
       setOperation(null);
     }
   }
@@ -322,8 +361,17 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     void save(input);
   }
 
+  const header = renderHeader(view, {
+    onRefresh: () => void refresh(true),
+    disabled: busy || (!view && !loadingFailed),
+    announcement: headerRefresh === 'loading' ? 'กำลังอัปเดตข้อมูล…'
+      : headerRefresh === 'ready' ? 'อัปเดตข้อมูลแล้ว' : '',
+    error: headerRefresh === 'failed' ? 'อัปเดตข้อมูลไม่สำเร็จ ลองกดดูข้อมูลล่าสุดอีกครั้ง' : undefined,
+  });
+
   if (!view || !draft) return (
     <div className="rsvp-stack">
+      {header}
       {busy || !loadingFailed
         ? <p role="status">กำลังโหลดคำตอบของคุณ</p>
         : <p className="access-notice" role="alert">{feedback?.message ?? 'โหลดคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง'}</p>}
@@ -332,13 +380,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
     </div>
   );
 
-  const { response, eventDateTime, locationName, responseDeadline, summary, maxHeadcount } = view;
+  const { response, summary, maxHeadcount } = view;
   const hidePayment = paymentFeedback?.availability === 'hidden';
   const payment = hidePayment ? null : view.payment;
-  const eventInfo = [eventDateTime ? formatEventTime(eventDateTime) : null, locationName].filter(Boolean).join(' · ');
   const feedbackMessage = (
     <p id="rsvp-message" ref={message} tabIndex={-1} role={feedback?.error ? 'alert' : 'status'}
-      className={feedback?.error ? 'rsvp-error' : undefined}>{operation === 'response' ? 'กำลังบันทึกหรือโหลดคำตอบ' : feedback?.message}</p>
+      className={feedback?.error ? 'rsvp-error' : undefined}>{operation === 'response' && headerRefresh !== 'loading' ? 'กำลังบันทึกหรือโหลดคำตอบ' : feedback?.message}</p>
   );
   const refreshAction = (
     <button className="rsvp-secondary" type="button" disabled={busy} onClick={() => void refresh()}>ดูข้อมูลล่าสุด</button>
@@ -354,11 +401,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
       onClick={() => void updatePayment()}>ดูข้อมูลล่าสุด</button>
   );
 
-  function change<Field extends keyof Draft>(field: Field, value: Draft[Field]) {
+  function change<Field extends keyof ResponseFields>(field: Field, value: ResponseFields[Field]) {
+    const saving = pendingSaves.current > 0;
     setDraftEdits((previous) => {
       const edits = { ...previous };
       const overridesHeadcountIntent = field === 'status' && previous.count !== undefined && value !== 'GOING';
-      if (value === baseline?.[field] && !overridesHeadcountIntent) delete edits[field];
+      if (value === baseline?.[field] && !overridesHeadcountIntent && !saving) delete edits[field];
       else edits[field] = value;
       return edits;
     });
@@ -367,11 +415,12 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
   }
 
   function changeFood(line: (typeof lines)[number], field: 'quantity' | 'notes', value: string) {
+    const saving = pendingSaves.current > 0;
     setFoodEdits((previous) => {
       const edits = new Map(previous);
       const edit = { ...edits.get(line.item.id), item: line.item };
       const saved = field === 'quantity' ? String(line.savedQuantity) : line.savedNotes;
-      if (value === saved) delete edit[field];
+      if (value === saved && !saving) delete edit[field];
       else edit[field] = value;
       if (edit.quantity === undefined && edit.notes === undefined) edits.delete(line.item.id);
       else edits.set(line.item.id, edit);
@@ -382,12 +431,11 @@ export function EventRsvp({ eventId, eventStatus, csrfToken, refreshSession, onU
 
   return (
     <div className="rsvp-stack">
+      {header}
       <p className="sr-only" role="status" aria-label="สถานะการตอบรับ">
         {!open && !terminal && 'ปิดรับคำตอบแล้ว ดูคำตอบที่บันทึกไว้ได้'}
       </p>
       <div className="rsvp-stack">
-        {eventInfo && <p>{eventInfo}</p>}
-        {responseDeadline && <p>กำหนดปิดรับคำตอบ {formatEventTime(responseDeadline)}</p>}
         <p id="rsvp-seats">
           {summary.goingCount === null ? 'ยอดผู้เข้าร่วมเกินช่วงที่แสดงได้' :
             summary.goingCount + ' คน จาก ' + summary.goingAccountCount + ' บัญชี'}
