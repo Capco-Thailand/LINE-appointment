@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { canonicalEventPath, isCanonicalEventPath } from '../shared/return-to.ts';
 import { isEventDraft, type EventDraft } from '../shared/event-drafts.ts';
 import { EventDuplicate } from './event-duplicate.tsx';
-import { EventHeader, EventViewNavigation, eventHomePath, type EventFacts } from './event-header.tsx';
+import { EventHeader, eventHomePath, type EventFacts } from './event-header.tsx';
 import { EventDashboardView } from './event-dashboard.tsx';
 import { EventRsvp, type SnapshotAcceptance } from './event-rsvp.tsx';
 import type { OwnResponseView } from '../shared/event-response.ts';
@@ -283,18 +283,15 @@ function EventRequest({ route, segment, csrfToken, refreshSession }: EventAccess
     );
     return (
       <div ref={resultRegion} className="dashboard-stack">
-        <EventRsvp eventId={segment} eventStatus={result.status} csrfToken={csrfToken}
+        <EventRsvp eventId={segment} eventPath={eventPath} homePath={homePath} eventStatus={result.status} csrfToken={csrfToken}
           refreshSession={refreshSession} onUnavailable={reportUnavailable} acceptSnapshot={acceptResponseSnapshot}
           renderHeader={(response, refresh) => (
-            <>
-              <EventHeader titleRef={title} facts={{
-                ...result,
-                effectiveStatus: result.status,
-                locationName: response?.revision === result.revision || result.locationName === undefined
-                  ? response?.locationName ?? null : result.locationName,
-              }} refresh={refresh} />
-              <EventViewNavigation eventPath={eventPath} homePath={homePath} view="response" />
-            </>
+            <EventHeader titleRef={title} facts={{
+              ...result,
+              effectiveStatus: result.status,
+              locationName: response?.revision === result.revision || result.locationName === undefined
+                ? response?.locationName ?? null : result.locationName,
+            }} refresh={refresh} />
           )} />
         {copyRecovered && <p role="status">เปิดสำเนานัดหมายแล้ว</p>}
         {state?.draftSaved === true && <p role="status">บันทึกแบบร่างแล้ว</p>}
