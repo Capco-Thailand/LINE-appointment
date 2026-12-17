@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>สรุปคำตอบของคุณ · Gathering</title>
+  <link rel="stylesheet" href="../global.css">
+  <link rel="stylesheet" href="rsvp-saved.css">
+  <script src="rsvp-saved.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="shell actions saved-toolbar" aria-label="เมนูหลัก">
+      <a href="home.html">Gathering</a>
+      <a class="button" href="access.html">ออกจากระบบ</a>
+    </nav>
+  </header>
+  <main class="shell stack">
+    <section class="panel stack" aria-labelledby="event-title">
+      <div class="actions saved-toolbar">
+        <p class="status" id="event-status">เปิดรับคำตอบ</p>
+        <button type="button" id="refresh-event">ดูข้อมูลล่าสุด</button>
+      </div>
+      <h1 id="event-title">มื้อกลางวันกับเพื่อน</h1>
+      <dl class="saved-event-facts stack">
+        <div><dt>วันเวลานัด</dt><dd>9 ธันวาคม 2569 เวลา 14:20 น.</dd></div>
+        <div><dt>สถานที่</dt><dd>Central World</dd></div>
+      </dl>
+    </section>
+    <section class="panel stack">
+      <nav class="actions saved-tabs" aria-label="เมนูนัดหมาย">
+        <a class="button" href="rsvp-saved.html" aria-current="page">คำตอบของคุณ</a>
+        <a class="button" href="rsvp-event.html#attendees">ใครไปบ้าง</a>
+      </nav>
+      <p class="notice success" id="saved-message" role="status" tabindex="-1"></p>
+      <section class="stack" id="saved-view" aria-labelledby="summary-heading">
+        <h2 id="summary-heading" tabindex="-1">สรุปคำตอบของคุณ</h2>
+        <p id="read-only" class="notice" hidden>ปิดรับคำตอบแล้ว ดูคำตอบที่บันทึกไว้ได้</p>
+        <dl class="saved-facts stack">
+          <div><dt>การเข้าร่วม</dt><dd id="saved-answer"></dd></div>
+          <div id="saved-guests-row"><dt>ผู้ติดตาม (ไม่รวมคุณ)</dt><dd id="saved-guests"></dd></div>
+          <div id="saved-people-row"><dt>รวมผู้เข้าร่วม</dt><dd id="saved-people"></dd></div>
+        </dl>
+        <section class="saved-food stack" id="saved-food" aria-labelledby="food-heading">
+          <h3 id="food-heading">สรุปรายการอาหาร</h3>
+          <ul class="saved-orders stack" id="saved-orders"></ul>
+          <p id="saved-amount"></p>
+        </section>
+        <dl class="saved-timestamps stack">
+          <div><dt>ส่งครั้งแรก</dt><dd><time datetime="2026-12-01T05:15:00Z">1 ธันวาคม 2569 เวลา 12:15 น.</time></dd></div>
+          <div><dt>แก้ไขล่าสุด</dt><dd><time id="saved-updated" datetime="2026-12-02T06:45:00Z">2 ธันวาคม 2569 เวลา 13:45 น.</time></dd></div>
+        </dl>
+        <button class="edit-response" type="button" id="edit-response">แก้ไขคำตอบ</button>
+      </section>
+      <section class="stack" id="edit-view" aria-labelledby="edit-heading" hidden>
+        <h2 id="edit-heading" tabindex="-1">แก้ไขคำตอบ</h2>
+        <form class="stack" id="edit-form">
+          <fieldset class="stack" id="edit-fields">
+            <legend>คำตอบของคุณ</legend>
+            <div class="actions saved-choices">
+              <label class="button"><input type="radio" name="answer" value="going"> ไป</label>
+              <label class="button"><input type="radio" name="answer" value="maybe"> ยังไม่แน่ใจ</label>
+              <label class="button"><input type="radio" name="answer" value="no"> ไม่ไป</label>
+            </div>
+            <div class="stack" id="edit-going">
+              <label for="edit-guests">จำนวนผู้ติดตาม</label>
+              <input id="edit-guests" type="number" min="0" max="3" inputmode="numeric" required>
+              <label for="edit-quantity">จำนวนข้าวผัด</label>
+              <input id="edit-quantity" type="number" min="0" max="10" inputmode="numeric" required>
+              <label for="edit-note">หมายเหตุสำหรับข้าวผัด (ไม่บังคับ)</label>
+              <textarea id="edit-note" rows="2"></textarea>
+            </div>
+          </fieldset>
+          <p id="edit-progress" role="status" tabindex="-1"></p>
+          <p id="edit-error" class="notice danger" role="alert" tabindex="-1"></p>
+          <section class="stack" id="edit-confirmation" aria-labelledby="edit-confirmation-title" hidden>
+            <h3 id="edit-confirmation-title">ตรวจสอบผลต่อการชำระเงิน</h3>
+            <p id="edit-consequence"></p>
+            <div class="actions">
+              <button class="primary" id="confirm-save" type="button">ยืนยันและบันทึกคำตอบ</button>
+              <button id="cancel-confirmation" type="button">กลับไปแก้ไข</button>
+            </div>
+          </section>
+          <div class="actions">
+            <button type="button" id="refresh-response" hidden>ดูข้อมูลล่าสุด</button>
+            <button type="submit" class="primary" id="save-response">บันทึกคำตอบ</button>
+            <button type="button" id="cancel-edit">ยกเลิกการแก้ไข</button>
+          </div>
+        </form>
+      </section>
+      <section class="saved-payment stack" id="payment" aria-labelledby="payment-heading">
+        <h3 id="payment-heading">สถานะการชำระเงิน</h3>
+        <p id="payment-state">ยังไม่จ่าย</p>
+        <p class="notice" id="payment-reset" hidden>ระบบปรับสถานะเป็นยังไม่จ่ายแล้ว กรุณาตรวจสอบยอดอีกครั้ง</p>
+        <div class="actions"><button type="button" id="report-payment">แจ้งว่าจ่ายแล้ว</button></div>
+        <p id="payment-feedback" role="status"></p>
+      </section>
+    </section>
+    <section class="panel stack" aria-labelledby="scenario-heading">
+      <h2 id="scenario-heading">สถานการณ์สำหรับตรวจแบบ</h2>
+      <label for="scenario">เลือกสถานการณ์</label>
+      <select id="scenario">
+        <option value="saved">กลับมาดูคำตอบ</option>
+        <option value="confirmed">เพิ่งบันทึกสำเร็จ</option>
+        <option value="maybe">ยังไม่แน่ใจ</option>
+        <option value="no">ไม่ไป</option>
+        <option value="empty">ไม่มีรายการอาหาร</option>
+        <option value="free">รายการอาหารราคา ฿0.00</option>
+        <option value="partial">ราคาบางรายการยังไม่ครบ</option>
+        <option value="unknown">ยังไม่ระบุราคาทุกรายการ</option>
+        <option value="stale">ข้อมูลเปลี่ยนระหว่างแก้ไข</option>
+        <option value="failed">บันทึกไม่สำเร็จ</option>
+        <option value="deadline">หมดเวลาระหว่างแก้ไข</option>
+        <option value="closed">ปิดรับคำตอบและแจ้งสถานะการชำระเงินได้</option>
+        <option value="completed">นัดหมายเสร็จสิ้น</option>
+        <option value="cancelled">ยกเลิกนัดหมาย</option>
+        <option value="reset">มีการปรับสถานะการชำระเงิน</option>
+      </select>
+    </section>
+    <p><a class="button" href="index.html">กลับไปหน้ารวมแบบร่าง</a></p>
+  </main>
+</body>
+</html>

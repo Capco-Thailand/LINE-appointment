@@ -48,6 +48,14 @@ Place each stepper beside its quantity label with a visible editable count. Give
 
 Chromium verified the unanswered and editing previews at 320 px and 1280 px, including 200% text at 320 px. The preview kept visible keyboard focus and 44 px targets without horizontal overflow. The synthetic scenarios covered the ฿135.00 total, empty, free, partial and unknown amounts, inactive items, disabled guest and food features, capacity recovery, and confirmation and cancel. Server and session behavior remain application checks. [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
 
+## UI03 saved response
+
+Use the supplied saved-response layout within Gathering's UI01 event header and navigation. Place the confirmation above the saved summary after a successful submission. Put attendance first, then additional guests and total people for GOING. Organize food lines with their quantities, prices and the participant's notes. Use a neutral inset surface for the order and give the amount a clear label. Place first and last saved times above the full-width `แก้ไขคำตอบ` action. Keep payment status and reset notices in a separate region.
+
+Use the existing Thai font stack and semantic colors. Let long labels, notes and timestamps wrap, and align values beside their labels when space allows. Keep keyboard focus visible and action targets at least 44 px. Use text alongside color for success, warnings and read-only states. [Interactive preview](page/rsvp-saved.html) · [UI/UX Pro Max guidance](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/SKILL.md)
+
+Chromium 159 verified 15 preview scenarios and the editor at 320 px, 1280 px, and 320 px with 200% text. Checked horizontal fit, 44 px action targets, visible focus, success and failure feedback, stale refresh, draft retention, order-removal confirmation, closed-event payment and read-only history. The desktop and mobile captures show the supplied summary and edit hierarchy with Gathering typography, saved times and the existing payment region. These results cover the synthetic preview.
+
 ## Prototype verification
 
 Chromium loaded all six pages at 320 px and 1280 px. At both widths, the checks found no horizontal overflow, visible keyboard focus on each page, and 44 px targets for the measured buttons, form controls and action links. JavaScript parsed cleanly. The browser also exercised Home tabs, the cancelled-history link, dashboard payments, and the organizer publish, duplicate, reopen and price-warning flows.

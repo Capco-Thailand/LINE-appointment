@@ -1,0 +1,31 @@
+.saved-toolbar { justify-content: space-between; }
+.saved-tabs [aria-current="page"] {
+  color: var(--accent);
+  background: var(--success-bg);
+  border-color: var(--accent);
+  text-decoration: underline;
+}
+.saved-event-facts { margin-block: 0; }
+.saved-event-facts dd, .saved-facts dd { font-weight: 650; }
+.saved-facts > div, .saved-order-heading, .saved-timestamps > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .2rem .75rem;
+}
+.saved-facts dt, .saved-timestamps, .saved-order-note { color: var(--muted); }
+.saved-food {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(.65rem, 3vw, 1rem);
+}
+.saved-orders { list-style: none; padding: 0; margin: 0; }
+.saved-orders:empty, #payment-feedback:empty { display: none; }
+#saved-amount, .saved-price { font-variant-numeric: tabular-nums; }
+#saved-amount { font-weight: 650; }
+#saved-message:empty, #edit-progress:empty, #edit-error:empty { position: absolute; padding: 0; }
+.edit-response { width: 100%; }
+.saved-payment { border-top: 1px solid var(--line); padding-top: .85rem; }
+.saved-choices label { gap: .4rem; }
+.saved-choices label:has(input:checked) { background: var(--success-bg); border-color: var(--accent); }
