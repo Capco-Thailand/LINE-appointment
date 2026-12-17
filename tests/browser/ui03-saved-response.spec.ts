@@ -159,7 +159,8 @@ test('UI03 saved summary and keyboard edit', async ({ page, line, authDb }, info
   await expect(saved(page).locator('time').last()).not.toHaveAttribute('datetime', firstSave!);
 
   await page.getByRole('link', { name: 'ใครไปบ้าง', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'ภาพรวม' })).toContainText('2 คน จาก 1 บัญชี ที่ยืนยันเข้าร่วม');
+  const totals = page.locator('dl[aria-label="ยอดผู้เข้าร่วมทั้งนัดหมาย"]');
+  await expect(totals.locator('div')).toHaveText(['บัญชีที่ไป1', 'ผู้ติดตาม1', 'คนทั้งหมด2']);
 });
 
 const payment = (page: Page) => page.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' });

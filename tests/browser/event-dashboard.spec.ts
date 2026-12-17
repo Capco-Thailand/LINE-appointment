@@ -8,6 +8,9 @@ const refreshName = 'ดูข้อมูลล่าสุด';
 const organizerId = '00000000-0000-4000-8000-000000000201';
 const signIn = (page: Page) => page.getByRole('button', { name: 'เข้าสู่ระบบด้วย LINE', exact: true }).click();
 const summaryButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const attendeeTotal = (page: Page, label: string) => page.locator('dl[aria-label="ยอดผู้เข้าร่วมทั้งนัดหมาย"] div')
+  .filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+const openAttendeeDetails = (page: Page, name: string) => page.getByLabel('ดูรายละเอียดคำตอบของ ' + name, { exact: true }).click();
 
 async function captureDashboard(page: Page, info: TestInfo) {
   const reference = await page.context().newPage();
@@ -68,9 +71,9 @@ test('P03 browser dashboard AC-014 AC-017 AC-018 AC-029 AC-039 shows current and
   const openDashboard = () => page.getByRole('link', { name: dashboardName, exact: true }).click();
   await openDashboard();
   await expect(dashboardHeading).toBeVisible();
-  await expect(page.getByText('3 คน', { exact: true })).toBeVisible();
+  await expect(attendeeTotal(page, 'คนทั้งหมด')).toHaveText('3');
   await expect(page.getByText('ขอแยกพริก', { exact: false })).toHaveCount(0);
-  await expect(page.getByText('1 บัญชี', { exact: true })).toBeVisible();
+  await expect(attendeeTotal(page, 'บัญชีที่ไป')).toHaveText('1');
 
   await page.getByRole('link', { name: 'คำตอบของคุณ', exact: true }).click();
   const form = page.getByRole('form', { name: 'ตอบรับนัดหมาย' });
@@ -82,11 +85,12 @@ test('P03 browser dashboard AC-014 AC-017 AC-018 AC-029 AC-039 shows current and
   const payment = page.getByRole('region', { name: 'สถานะการชำระเงินของคุณ' });
   await expect(payment).toBeVisible();
   await openDashboard();
-  await expect(page.getByText('5 คน', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 บัญชี', { exact: true })).toBeVisible();
+  await expect(attendeeTotal(page, 'คนทั้งหมด')).toHaveText('5');
+  await expect(attendeeTotal(page, 'บัญชีที่ไป')).toHaveText('2');
   const overview = page.getByRole('region', { name: 'ภาพรวม', exact: true });
   await expect(overview.getByText('ตอบแล้ว 2 บัญชี', { exact: true })).toBeVisible();
   await expect(overview.getByText('จำนวนอาหารทั้งหมด 3 รายการ', { exact: true })).toBeVisible();
+  await openAttendeeDetails(page, 'Synthetic LINE User');
   await expect(page.getByText(/ขอไม่ใส่กระเทียม/)).toBeVisible();
   await expect(page.getByText(/ขอแยกพริก/)).toHaveCount(0);
   const food = summaryButton(page, 'อาหาร');
@@ -122,14 +126,16 @@ test('P03 browser dashboard AC-014 AC-017 AC-018 AC-029 AC-039 shows current and
   await refresh.click();
   await expect(page.getByRole('alert')).toContainText('อัปเดตข้อมูลสรุปไม่สำเร็จ');
   await refresh.click();
-  await expect(page.getByRole('status')).toContainText('อัปเดตข้อมูลแล้ว');
+  await expect(page.getByRole('status').filter({ hasText: 'อัปเดตข้อมูลแล้ว' })).toBeVisible();
 
   await page.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click();
   await page.addInitScript(() => sessionStorage.setItem('test-line-recipient', 'true'));
   await page.goto(dashboardPath);
   await signIn(page);
   await expect(dashboardHeading).toBeVisible();
+  await openAttendeeDetails(page, 'Synthetic LINE User');
   await expect(page.getByText(/ขอไม่ใส่กระเทียม/)).toBeVisible();
+  await openAttendeeDetails(page, 'Synthetic Recipient');
   await expect(page.getByText(/ขอแยกพริก/)).toBeVisible();
   await info.attach('Organizer can read event notes', { body: await page.screenshot(), contentType: 'image/png' });
 
@@ -204,7 +210,7 @@ test('P03 browser dashboard AC-029 AC-039 announces loading, empty states and pa
   await summaryButton(page, refreshName).click();
   await expect(page.getByText('ยังไม่มีบัญชีที่ยืนยันเข้าร่วม')).toBeVisible();
   await summaryButton(page, 'ผู้เข้าร่วม').click();
-  const summary = page.getByText('ยังไม่แน่ใจ 21 · ไม่เข้าร่วม 0');
+  const summary = summaryButton(page, 'ยังไม่แน่ใจ (21)');
   await expect(summary).toBeVisible();
   const responseCount = page.getByRole('region', { name: 'ภาพรวม', exact: true }).getByText('ตอบแล้ว 21 บัญชี', { exact: true });
   await expect(responseCount).toBeVisible();
@@ -214,14 +220,14 @@ test('P03 browser dashboard AC-029 AC-039 announces loading, empty states and pa
   const next = summaryButton(page, 'หน้าถัดไป');
   await next.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toContainText('โหลดคำตอบหน้า 2 แล้ว');
+  await expect(page.getByRole('status', { name: 'สถานะรายชื่อผู้ตอบรับ' })).toContainText('โหลดคำตอบหน้า 2 แล้ว');
   await expect(next).toBeFocused();
   await expect(next).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText('ผู้ตอบตัวอย่าง 21', { exact: true })).toBeVisible();
   await expect(page.getByText('ผู้ตอบตัวอย่าง 01', { exact: true })).toHaveCount(0);
   await expect(summary).toBeVisible();
   await expect(responseCount).toBeVisible();
-  await expect(page.getByText('0 คน', { exact: true })).toBeVisible();
+  await expect(attendeeTotal(page, 'คนทั้งหมด')).toHaveText('0');
   await info.attach('Next participant page retains event totals', { body: await page.screenshot(), contentType: 'image/png' });
   await summaryButton(page, 'หน้าก่อนหน้า').click();
   await expect(page.getByText('ผู้ตอบตัวอย่าง 01', { exact: true })).toBeVisible();
@@ -231,7 +237,8 @@ test('P03 browser dashboard AC-029 AC-039 announces loading, empty states and pa
     if (!request.url().endsWith('/dashboard') || !response.ok) return response;
     const { data } = await response.json();
     return Response.json({ data: {
-      ...data, summary: { ...data.summary, goingAccountCount: payments.paidAccountCount + payments.unpaidAccountCount }, payments,
+      ...data, summary: { ...data.summary, goingCount: String(payments.paidAccountCount + payments.unpaidAccountCount),
+        goingAccountCount: payments.paidAccountCount + payments.unpaidAccountCount }, payments,
     } });
   };
   await summaryButton(page, 'การชำระเงิน').click();
@@ -274,6 +281,7 @@ test('P04 AC-036 copies a fresh private summary, preserves manual selection, and
         ('p04-copy-order-2','p04-copy-response','p04-copy-sweet',1,NULL,1,1)`),
   ]);
   await page.goto(path);
+  await openAttendeeDetails(page, 'Synthetic LINE User');
   await expect(page.getByText(/ขอแยกพริก/)).toBeVisible();
   await db.batch([
     db.prepare("UPDATE events SET title = 'นัดกินข้าวฉบับล่าสุด' WHERE id = ?").bind(id),
