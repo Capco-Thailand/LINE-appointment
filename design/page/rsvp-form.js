@@ -1,4 +1,6 @@
-const scenario = new URLSearchParams(location.search).get('scenario') ?? 'unanswered';
+const formPreview = new URLSearchParams(location.search);
+const scenario = formPreview.get('scenario') ?? 'unanswered';
+const fidelity = formPreview.get('appearance') === 'ui05';
 const form = document.querySelector('#rsvp-form');
 const attendance = document.querySelector('#attendance');
 const guests = document.querySelector('#guests');
@@ -10,6 +12,8 @@ const food = document.querySelector('#food');
 const menu = document.querySelector('#menu');
 const orderLines = document.querySelector('#order-lines');
 const orderTotal = document.querySelector('#order-total');
+const orderSummary = orderTotal.closest('section');
+if (fidelity) food.after(orderSummary);
 const save = document.querySelector('#save-response');
 const hint = document.querySelector('#save-hint');
 const status = document.querySelector('#form-status');
@@ -95,8 +99,16 @@ function render() {
   }
   orderLines.replaceChildren(...selections.map(({ item, value, note }) => {
     const line = document.createElement('li');
-    line.textContent = item.name + ' × ' + value + ' · ' +
-      (item.satang === null ? 'ยังไม่ระบุราคา' : formatBaht(item.satang * value));
+    const itemLabel = item.name + ' × ' + value;
+    const amountLabel = item.satang === null ? 'ยังไม่ระบุราคา' : formatBaht(item.satang * value);
+    if (fidelity) {
+      const breakdown = document.createElement('div');
+      const amount = document.createElement('span');
+      breakdown.className = 'fidelity-order-line';
+      amount.textContent = amountLabel;
+      breakdown.append(document.createTextNode(itemLabel), amount);
+      line.append(breakdown);
+    } else line.textContent = itemLabel + ' · ' + amountLabel;
     if (note) {
       const details = document.createElement('p');
       details.className = 'muted';
@@ -111,6 +123,16 @@ function render() {
     : !priced.length ? 'ยังไม่ระบุราคา'
       : priced.length < selections.length ? 'ยอดเฉพาะรายการที่ทราบราคา ' + formatBaht(total) + ' · ยอดยังไม่ครบ'
         : 'รวมค่าอาหาร ' + formatBaht(total);
+
+  if (fidelity) {
+    orderSummary.hidden = scenario === 'no-food' || Boolean(selected && !going);
+    if (selections.length && priced.length === selections.length) {
+      const amount = document.createElement('span');
+      amount.textContent = formatBaht(total);
+      orderTotal.classList.add('fidelity-order-line');
+      orderTotal.replaceChildren(document.createTextNode('รวมค่าอาหาร '), amount);
+    } else orderTotal.classList.remove('fidelity-order-line');
+  }
 
   const invalid = going && (guestCount.getAttribute('aria-invalid') === 'true'
     || (!food.hidden && rows.some(({ quantity }) => quantity.getAttribute('aria-invalid') === 'true')));

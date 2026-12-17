@@ -77,6 +77,16 @@ The preview uses synthetic data. [Unanswered](page/rsvp-form.html) · [Editing](
 
 [Attendee reference](page/rsvp-attendees.html) · [Later-page matches](page/rsvp-attendees.html?scenario=multipage) · [No responses](page/rsvp-attendees.html?scenario=empty) · [Refresh failure](page/rsvp-attendees.html?scenario=refresh-error) · [Page retry](page/rsvp-attendees.html?scenario=page-error) · [Before responding](page/rsvp-attendees.html?scenario=unanswered) · [Unavailable](page/rsvp-attendees.html?scenario=unavailable) · [Read-only history](page/rsvp-attendees.html?scenario=completed)
 
+## UI05 RSVP visual review
+
+- Use the same event fixture for the supplied comparison: มื้อกลางวันกับเพื่อน, Central World, 9 December 2569 at 14:20. The editing reference has zero additional guests, ข้าวผัด and กะเพราไก่ at one each with notes, and a ฿135.00 total. The attendee reference has 2 going accounts, 1 additional guest and 3 people.
+- The unanswered form offers ไป, ยังไม่แน่ใจ and ไม่ไป. With food enabled, the unanswered view may show an empty summary. Guest and food inputs require ไป and the applicable event setting. Preserve the existing stepper bounds, notes, amount states, save confirmation, feedback, and draft recovery.
+- The saved summary includes recorded times and the eligible payment region. Keep existing edit, access recovery and read-only rules. The attendees view includes the ยังไม่แน่ใจ filter, permitted response details, paging, and food, payment and copy actions.
+- Use existing note visibility and access rules. The `ผู้จัด` row badge depends on a trusted role field. Use D03-approved disclosure copy when available. Use the `มาจอย` identity for the four signed-in RSVP views. Other routes retain their existing branding.
+- Compare the implemented views with the supplied PNGs on mobile and desktop using the synthetic review fixture. Verify wrapping and action targets of at least 44 px at 320 px and again with 200% text. Check keyboard focus along both navigation paths and rerun live RSVP, access and payment regressions.
+
+[Unanswered](page/rsvp-form.html?appearance=ui05) · [Editing](page/rsvp-form.html?appearance=ui05&scenario=editing) · [Submitted](page/rsvp-saved.html?appearance=ui05&scenario=confirmed) · [Attendees](page/rsvp-attendees.html?appearance=ui05)
+
 ## Decisions awaiting review
 
 The mockups show settled behavior. The following choices still govern the affected ticket contracts. Record accepted answers in the existing decision log.
